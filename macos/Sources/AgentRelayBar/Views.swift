@@ -12,6 +12,17 @@ struct PanelView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
+            if let activity = store.activity {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(activity.tokens.formatted(.number.notation(.compactName)))
+                        .font(.system(size: 22, weight: .semibold)).monospacedDigit()
+                    Text("tokens · 24h")
+                    Spacer()
+                    Text("\(activity.sessions) sessions · \(activity.machines) devices")
+                }
+                .font(.system(size: 11))
+                .padding(.horizontal, 5)
+            }
             if let error = store.error {
                 Card {
                     Label(error, systemImage: "exclamationmark.triangle.fill")
@@ -33,7 +44,7 @@ struct PanelView: View {
     }
 
     private var header: some View {
-        PanelHeader(icon: "gauge.with.dots.needle.50percent", title: "Agents") {
+        PanelHeader(icon: "gauge.with.dots.needle.50percent", title: "Agent Meter") {
             if let at = store.updatedAt {
                 Text(at, format: .relative(presentation: .named))
                     .font(.system(size: 11))
@@ -68,7 +79,7 @@ struct PanelView: View {
             Menu {
                 Toggle("Launch at Login", isOn: Binding(get: { store.launchAtLogin }, set: { store.launchAtLogin = $0 }))
                 Divider()
-                Button("Quit Agent Relay") { NSApplication.shared.terminate(nil) }
+                Button("Quit Agent Meter") { NSApplication.shared.terminate(nil) }
             } label: {
                 Image(systemName: "gearshape")
             }
@@ -101,7 +112,7 @@ struct ToolCard: View {
                 }
             }
             if let f = tool.forecast, f.capacityPct > 0 {
-                HeroFigure(value: "\(Int(f.poolRemainingPct.rounded()))%", unit: "left this week")
+                HeroFigure(value: "\(Int((100 * f.leftFraction).rounded()))%", unit: "weekly balance · usage below")
                 CapsuleMeter(fraction: f.leftFraction, color: Palette.leftBar(f.leftFraction))
                 Outlook(forecast: f)
             }
@@ -241,16 +252,16 @@ struct Meter: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(limit.key == "five_hour" ? "5h" : "Week")
+            Text(limit.key == "five_hour" ? "5h" : limit.key == "seven_day" ? "Week" : limit.title).lineLimit(1)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
-                .frame(width: 30, alignment: .leading)
+                .frame(width: 45, alignment: .leading)
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(.primary.opacity(0.08))
                     Capsule()
                         .fill(Palette.used(limit.used))
-                        .frame(width: max(3, geo.size.width * min(1, limit.used)))
+                        .frame(width: max(0, geo.size.width * min(1, limit.used)))
                 }
             }
             .frame(height: 4)
@@ -279,7 +290,7 @@ struct DayBars: View {
     var body: some View {
         let peak = max(2.0 / 7, values.max() ?? 0)
         HStack(alignment: .bottom, spacing: 3) {
-            Text("7d").font(.caption2).foregroundStyle(.secondary).frame(width: 30, alignment: .leading)
+            Text("7d").font(.caption2).foregroundStyle(.secondary).frame(width: 45, alignment: .leading)
             ForEach(Array(values.enumerated()), id: \.offset) { i, v in
                 RoundedRectangle(cornerRadius: 1.5)
                     .fill(v < 0.005 ? Color.primary.opacity(0.08) : Palette.pace(v))

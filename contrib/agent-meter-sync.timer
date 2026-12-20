@@ -1,0 +1,7 @@
+[Unit]
+Description=Refresh Agent Meter
+[Timer]
+OnStartupSec=30s
+OnUnitInactiveSec=3min
+[Install]
+WantedBy=timers.target

@@ -3,7 +3,7 @@ Description=arl hub and dashboard
 After=network-online.target
 
 [Service]
-ExecStart=%h/.local/bin/arl serve
+ExecStart=%h/.local/bin/ameter serve
 Restart=always
 RestartSec=3
 

@@ -14,7 +14,7 @@ import (
 //
 //	claude.mode = auto        # manual | notify | auto
 //	claude.threshold = 95     # percent of a window that counts as "at the limit"
-//	claude.order = personal   # accounts 'arl switch' and notifications may pick, in order
+//	claude.order = personal   # accounts 'ameter switch' and notifications may pick, in order
 //
 
 const (
@@ -74,7 +74,7 @@ func (a *app) loadSettings() settings {
 
 func (a *app) saveSettings(s settings) error {
 	var b strings.Builder
-	b.WriteString("# agent-relay settings (see 'arl help mode' and 'arl help order')\n")
+	b.WriteString("# agent-relay settings (see 'ameter help mode' and 'ameter help order')\n")
 	names := make([]string, 0, len(s))
 	for n := range s {
 		names = append(names, n)
@@ -183,7 +183,7 @@ func (a *app) cmdMode(args []string) (int, error) {
 		c.Threshold = n
 	}
 	if len(pos) > 3 {
-		return 0, &usageError{"too many arguments for 'arl mode'"}
+		return 0, &usageError{"too many arguments for 'ameter mode'"}
 	}
 	if len(pos) > 1 {
 		if err := a.saveSettings(s); err != nil {
@@ -209,7 +209,7 @@ func (a *app) checkAccounts(t *tool, names []string) error {
 			if s := suggest(n, known); s != "" {
 				msg += fmt.Sprintf(". Did you mean '%s'?", s)
 			}
-			return &runtimeError{msg, "see 'arl list'"}
+			return &runtimeError{msg, "see 'ameter list'"}
 		}
 	}
 	return nil
@@ -338,7 +338,7 @@ func (a *app) watch(states map[*tool]*toolState, views map[*tool][]*accountView)
 			}
 			a.notify(fmt.Sprintf("%s switched to '%s'", t.title, next.meta.Name), fmt.Sprintf("'%s' reached %d%%. Running sessions continue on '%s'.", active.meta.Name, int(used*100+0.5), next.meta.Name))
 		default:
-			a.notify(title, fmt.Sprintf("Switch with: arl switch %s %s", t.name, next.meta.Name))
+			a.notify(title, fmt.Sprintf("Switch with: ameter switch %s %s", t.name, next.meta.Name))
 		}
 	}
 	if changed {

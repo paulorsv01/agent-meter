@@ -1,0 +1,7 @@
+[Unit]
+Description=Agent Meter activity and quota sync
+[Service]
+Type=oneshot
+Environment=AGENT_METER_ACTIVITY=1
+ExecStart=%h/.local/bin/ameter sync --quiet
+TimeoutStartSec=20min

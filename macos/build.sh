@@ -1,13 +1,13 @@
 #!/bin/sh
-# Builds "Agent Relay.app" (menu bar) and installs it in ~/Applications.
+# Builds "Agent Meter.app" (menu bar) and installs it in ~/Applications.
 set -eu
 cd "$(dirname "$0")"
-swift build -c release --arch arm64
-app="$HOME/Applications/Agent Relay.app"
+swift build -c debug --arch arm64
+app="$HOME/Applications/Agent Meter.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
 cp Resources/Info.plist "$app/Contents/Info.plist"
-cp "$(swift build -c release --arch arm64 --show-bin-path)/AgentRelayBar" "$app/Contents/MacOS/AgentRelayBar"
+cp "$(swift build -c debug --arch arm64 --show-bin-path)/AgentRelayBar" "$app/Contents/MacOS/AgentRelayBar"
 if [ -f Resources/AppIcon.png ]; then
   set_dir=$(mktemp -d)/AppIcon.iconset
   mkdir -p "$set_dir" "$app/Contents/Resources"

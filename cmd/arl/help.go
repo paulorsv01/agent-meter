@@ -2,20 +2,20 @@ package main
 
 // helpText is keyed by command; "" is the top-level help.
 var helpText = map[string]string{
-	"": `arl (agent-relay) - several Claude Code and Codex accounts on one machine, one active at a time
+	"": `ameter (Agent Meter) - monitor AI usage and manage Claude Code and Codex accounts
 
 Usage:
-  arl <command> [args...]
+  ameter <command> [args...]
 
 Examples:
-  arl add claude work          Register the current Claude login as "work"
-  arl add claude personal      Sign in another account and keep it as "personal"
-  arl switch claude personal   Make "personal" the active Claude account
-  arl switch claude            Pick the next account (configured order, else soonest reset)
-  arl mode claude notify 95    Get notified when the active account hits 95%
-  arl order claude personal    Only ever pick "personal" automatically
-  arl usage                    Limits of every account, and when the pool runs dry
-  arl history                  Quota used per day this week
+  ameter add claude work          Register the current Claude login as "work"
+  ameter add claude personal      Sign in another account and keep it as "personal"
+  ameter switch claude personal   Make "personal" the active Claude account
+  ameter switch claude            Pick the next account (configured order, else soonest reset)
+  ameter mode claude notify 95    Get notified when the active account hits 95%
+  ameter order claude personal    Only ever pick "personal" automatically
+  ameter usage                    Limits of every account, and when the pool runs dry
+  ameter history                  Quota used per day this week
 
 Commands:
   switch <tool> [account]   Make an account the active login (no account: pick one)
@@ -29,18 +29,19 @@ Commands:
   mode [tool] [mode] [n]    manual, notify or auto-switch at n% (default 95)
   order <tool> <account...> Accounts 'switch <tool>' and notifications pick, in order
 
+  stats                     Token usage across machines over the last 24 hours
   sync                      Exchange usage readings with the hub
   serve                     Run the hub and its dashboard
-  update                    Replace arl with the hub's build
+  update                    Replace ameter with the hub's build
   completion zsh|bash|fish  Completions only
   man                       Print the man page
-  help [command]            Show help for arl or a command
+  help [command]            Show help for ameter or a command
 
   <tool> is claude or codex.
 
 How it works:
   Claude Code and Codex keep reading their normal login (~/.claude, the macOS
-  Keychain, ~/.codex/auth.json). 'arl switch' swaps which account that login
+  Keychain, ~/.codex/auth.json). 'ameter switch' swaps which account that login
   is, and keeps the others in ~/.local/share/agent-relay (Keychain on macOS). Every
   login exists in one place only, so refresh tokens never collide. Sessions,
   settings and history are shared, so 'claude -c' or a T3 Code thread carries
@@ -49,14 +50,15 @@ How it works:
 
 Options:
   -h, --help         Show this help
-      --version      Show the arl version
+      --version      Show the ameter version
 
 Hub (optional):
-  One machine runs 'arl serve'; the others put its URL in ~/.config/agent-relay/hub.
+  One machine runs 'ameter serve'; the others put its URL in ~/.config/agent-relay/hub.
   Machines then share usage readings (never logins), so every machine knows
   every account's usage, and the dashboard shows all accounts and machines.
 
 Environment:
+  AGENT_METER_ACTIVITY     Set to 1 to include session metrics during sync
   ARL_HUB                  Hub URL (overrides ~/.config/agent-relay/hub)
   ARL_MACHINE              Name this machine reports as (else ~/.config/agent-relay/machine,
                             else the hostname)
@@ -66,12 +68,12 @@ Environment:
 Exit codes:
   0 ok, 1 runtime error (or 'status' found a problem), 2 usage error
 
-Run 'arl help <command>' for details on a command.
+Run 'ameter help <command>' for details on a command.
 `,
-	"switch": `arl switch - make an account the active login
+	"switch": `ameter switch - make an account the active login
 
 Usage:
-  arl switch <tool> [account]
+  ameter switch <tool> [account]
 
 Swaps the live login of the tool (claude or codex) for the account's stored
 login, and stores the previous one. Running Claude Code sessions, terminals and
@@ -82,14 +84,14 @@ session and the weekly window, the one whose weekly limit resets first. Usage
 of other accounts is the last reading taken while they were active.
 
 Examples:
-  arl switch claude personal
-  arl switch codex work
-  arl switch claude            # work quota gone? jump to the best other account
+  ameter switch claude personal
+  ameter switch codex work
+  ameter switch claude            # work quota gone? jump to the best other account
 `,
-	"add": `arl add - register an account
+	"add": `ameter add - register an account
 
 Usage:
-  arl add <tool> <account>
+  ameter add <tool> <account>
 
 If the current login of the tool is not registered yet, it is registered under
 <account> (nothing else changes). Otherwise opens the tool's sign-in for a new
@@ -99,37 +101,37 @@ that login in the vault; the active login is untouched.
 Account names: 1-32 lowercase letters, digits, '.', '_' or '-'.
 
 Examples:
-  arl add claude work          # the login you are using now
-  arl add claude personal      # then sign in the second account
-  arl add codex personal
+  ameter add claude work          # the login you are using now
+  ameter add claude personal      # then sign in the second account
+  ameter add codex personal
 `,
-	"remove": `arl remove - forget an account
+	"remove": `ameter remove - forget an account
 
 Usage:
-  arl remove <tool> <account>
+  ameter remove <tool> <account>
 
 Deletes the account's stored login and usage cache. Removing the active account
 only stops tracking it; its login stays active.
 
 Examples:
-  arl remove claude old-work
+  ameter remove claude old-work
 `,
-	"list": `arl list - accounts per tool
+	"list": `ameter list - accounts per tool
 
 Usage:
-  arl list [tool] [--json] [--emails] [--no-color]
+  ameter list [tool] [--json] [--emails] [--no-color]
 
 Shows every account, which one is active (*), its plan and its last known
 session and weekly usage. Reads only local data.
 
 Examples:
-  arl list
-  arl list claude --json
+  ameter list
+  ameter list claude --json
 `,
-	"usage": `arl usage - limits, burn rate and forecast
+	"usage": `ameter usage - limits, burn rate and forecast
 
 Usage:
-  arl usage [tool] [--json] [--burn 1h|3h|6h] [--refresh] [--emails] [--no-color]
+  ameter usage [tool] [--json] [--burn 1h|3h|6h] [--refresh] [--emails] [--no-color]
 
 For each tool: the pooled weekly quota left across accounts, the burn rate,
 when the pool runs dry if you always use the soonest-resetting account, and
@@ -148,14 +150,14 @@ Options:
   -h, --help         Show this help
 
 Examples:
-  arl usage
-  arl usage claude --burn 6h
-  arl usage --json | jq '.tools[0].forecast'
+  ameter usage
+  ameter usage claude --burn 6h
+  ameter usage --json | jq '.tools[0].forecast'
 `,
-	"status": `arl status - check the setup
+	"status": `ameter status - check the setup
 
 Usage:
-  arl status [--json] [--no-color]
+  ameter status [--json] [--no-color]
 
 Shows the active account and token state per tool, and checks that nothing
 sends the CLIs elsewhere (ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN in the
@@ -163,110 +165,112 @@ environment or in ~/.claude/settings.json, a custom Codex model_provider,
 CLAUDE_CONFIG_DIR / CODEX_HOME overrides). Exits 1 if a check fails.
 
 Examples:
-  arl status
+  ameter status
 `,
-	"omarchy": `arl omarchy - update the Omarchy Agents panel
+	"omarchy": `ameter omarchy - update the Omarchy Agents panel
 
 Usage:
-  arl omarchy
+  ameter omarchy
 
 Writes arl-claude.json and arl-codex.json to ~/.local/state/omarchy/agents/usage
 (one row per account and window; the active account and forecast in the
 subtitle). Meant for a systemd timer.
 `,
-	"sync": `arl sync - exchange usage readings with the hub
+	"stats": `ameter stats [--json] - show activity from the hub for the last 24 hours
+`,
+	"sync": `ameter sync - exchange usage readings with the hub
 
 Usage:
-  arl sync [--update] [--quiet]
+  ameter sync [--update] [--quiet]
 
 Refreshes the active accounts' usage if stale, sends this machine's accounts,
 active logins and readings to the hub, and keeps any newer readings it returns.
 'usage', 'switch' and 'omarchy' do this on their own; run it from a timer
-(launchd, systemd) to keep the dashboard current; it also applies 'arl mode'.
---update installs a newer build from the hub (see 'arl update').
+(launchd, systemd) to keep the dashboard current; it also applies 'ameter mode'.
+--update installs a newer build from the hub (see 'ameter update').
 `,
-	"serve": `arl serve - run the hub
+	"serve": `ameter serve - run the hub
 
 Usage:
-  arl serve [--addr HOST:PORT]
+  ameter serve [--addr HOST:PORT]
 
 Serves the dashboard at / and the hub API (POST /api/report, GET /api/state).
 Listens on 127.0.0.1:8318 by default; publish it on your tailnet with
-'tailscale serve --bg --set-path=/arl 8318'. There is no authentication: keep it private.
+'tailscale serve --bg --set-path=/ameter 8318'. Set AGENT_METER_OWNER to your Tailscale login when using Serve.
 State is kept in ~/.local/state/agent-relay/hub.json.
 `,
-	"mode": `arl mode - act when the active account nears its limit
+	"mode": `ameter mode - act when the active account nears its limit
 
 Usage:
-  arl mode [tool] [manual|notify|auto] [threshold]
+  ameter mode [tool] [manual|notify|auto] [threshold]
 
 When the active account's session or weekly usage reaches the threshold
 (default 95%), 'notify' shows a desktop notification naming the next account,
 and 'auto' switches to it (the first with room in the default order, see
-'arl order'; without one, the soonest to reset). Running sessions continue on
-the new account. Checked by every background 'arl sync' / 'arl omarchy'.
+'ameter order'; without one, the soonest to reset). Running sessions continue on
+the new account. Checked by every background 'ameter sync' / 'ameter omarchy'.
 
 Examples:
-  arl mode                       # show the settings
-  arl mode claude auto 95
-  arl mode codex notify
+  ameter mode                       # show the settings
+  ameter mode claude auto 95
+  ameter mode codex notify
 `,
-	"order": `arl order - which accounts to pick, in order
+	"order": `ameter order - which accounts to pick, in order
 
 Usage:
-  arl order [tool] [account...]
-  arl order <tool> --clear
+  ameter order [tool] [account...]
+  ameter order <tool> --clear
 
-The accounts 'arl switch <tool>' (without a name), notifications and auto mode
+The accounts 'ameter switch <tool>' (without a name), notifications and auto mode
 may pick; the first one with room wins. Without an order every account is
 allowed, soonest reset first.
 
 Examples:
-  arl order claude personal      # never suggest the work account
-  arl order                      # show
+  ameter order claude personal      # never suggest the work account
+  ameter order                      # show
 `,
-	"history": `arl history - quota used per day
+	"history": `ameter history - quota used per day
 
 Usage:
-  arl history [tool] [--days N] [--json] [--no-color]
+  ameter history [tool] [--days N] [--json] [--no-color]
 
 For each account, how much of a weekly quota it used each day (7 days by
 default), from the hub's history when a hub is set, else this machine's.
 A seventh of the quota per day is on pace: more shows yellow, double red.
 `,
-	"update": `arl update - update arl from the hub
+	"update": `ameter update - update ameter from the hub
 
 Usage:
-  arl update [--check]
+  ameter update [--check]
 
 Downloads the hub's build for this OS and architecture and replaces this
 executable when it differs (checked by SHA-256). Publish builds on the hub
-with 'make publish'. 'arl sync --update' does the same quietly.
+with 'make publish'. 'ameter sync --update' does the same quietly.
 `,
-	"completion": `arl completion - shell completions
+	"completion": `ameter completion - shell completions
 
 Usage:
-  arl completion zsh|bash|fish
+  ameter completion zsh|bash|fish
 
 Prints completions for commands, tools, account names and shells. Add to your
 shell config:
-  zsh:  eval "$(arl completion zsh)"
-  bash: eval "$(arl completion bash)"
-  fish: arl completion fish | source
+  zsh:  eval "$(ameter completion zsh)"
+  bash: eval "$(ameter completion bash)"
+  fish: ameter completion fish | source
 `,
-	"man": `arl man - print the man page
+	"man": `ameter man - print the man page
 
 Usage:
-  arl man | man -l -          (Linux)
-  arl man | mandoc | less     (macOS)
+  ameter man | man -l -          (Linux)
+  ameter man | mandoc | less     (macOS)
 `,
-	"help": `arl help - show help
+	"help": `ameter help - show help
 
 Usage:
-  arl help [command]
+  ameter help [command]
 
 Examples:
-  arl help
-  arl help switch
+  ameter help
+  ameter help switch
 `,
 }

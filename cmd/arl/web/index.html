@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>agent-relay</title>
+<title>Agent Meter</title>
 <style>
   :root {
     --bg: #1a1b26; --panel: #24283b; --line: #414868; --fg: #c0caf5; --dim: #8089b3;
@@ -49,14 +49,44 @@
   .bar span { font-size: 10px; color: var(--dim); line-height: 1; }
   footer { color: var(--dim); font-size: 12px; margin-top: 8px; }
   @media (max-width: 520px) { .win { grid-template-columns: 56px 1fr 40px; } .big { font-size: 22px; } }
+body {font-family:system-ui,sans-serif;font-variant-numeric:tabular-nums}
+#meter {container-type:inline-size;margin-bottom:30px}
+nav,.caption,.line {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.caption,.line {justify-content:space-between}
+select,button {font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--fg);padding:7px 10px;border-radius:7px;max-width:100%}
+button,select,summary {cursor:pointer}
+button:hover,select:hover,button:focus-visible {border-color:var(--accent)}
+#metrics {display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:24px 0}
+#metrics strong {display:block;font-size:clamp(22px,4cqw,34px);letter-spacing:-.04em;font-weight:600}
+#timeline {height:140px;display:flex;gap:3px;margin:10px 0;background:repeating-linear-gradient(0deg,var(--line) 0 1px,transparent 1px 35px)}
+#timeline button {flex:1;border:none;padding:0;background:none;display:flex;align-items:end;border-radius:0;min-width:0}
+#timeline i,.share {display:block;background:var(--accent);border-radius:3px;width:100%}
+#timeline button:hover i,#timeline button[aria-pressed=true] i {background:var(--green)}
+#breakdown {margin:20px 0;max-height:380px;overflow:auto}
+#meter details {padding:12px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.share {height:4px;margin-top:8px}
+#drops {max-height:310px;overflow:auto}
+#drops button {display:block;text-align:left;margin:6px 0}
+@container(max-width:560px){#metrics {grid-template-columns:repeat(2,1fr)} select {flex:1 1 40%} #timeline{gap:2px}}
 </style>
 </head>
 <body>
 <main>
   <header>
-    <h1>agent-relay</h1>
+    <h1>Agent Meter</h1>
     <div class="machines" id="machines"></div>
   </header>
+<div id="meter">
+<nav><select id="period" aria-label="Period"><option value="1">Today</option><option value="7">7 days</option><option selected value="14">14 days</option><option value="30">30 days</option></select>
+<select id="device" aria-label="Machine"></select><select id="provider" aria-label="Provider"></select>
+<select id="dimension" aria-label="Group by"><option>Project</option><option>Model</option><option>Machine</option><option>Session</option></select></nav>
+<div id="metrics"></div>
+<div class="caption"><b>Token activity</b><button id="clear">All intervals</button></div>
+<div id="timeline"></div>
+<div class="caption muted" id="range"></div>
+<div id="breakdown"></div>
+<details id="impact"><summary>Quota history</summary><div id="drops"></div></details>
+</div>
   <div id="tools"><p class="empty">Loading…</p></div>
   <footer id="foot"></footer>
 </main>
@@ -139,7 +169,7 @@ function tool(t) {
   const left = fc.capacity_pct ? fc.pool_remaining_pct / fc.capacity_pct : 1;
   const cls = left < 0.1 ? "bad" : left < 0.25 ? "warn" : "ok";
   const pool = fc.capacity_pct
-    ? `<span class="big ${cls}">${Math.round(fc.pool_remaining_pct)}%</span><span class="muted">of ${fc.capacity_pct}% weekly left</span>`
+    ? `<span class="big ${cls}">${Math.round(left*100)}%</span><span class="muted">average weekly balance</span>`
     : "";
   return `<section class="tool"><div class="tool-head"><h2>${esc(t.title)}</h2>${pool}</div>
     <div class="outlook">${outlook(fc)}</div>${t.accounts.map((a) => account(a, t.tool)).join("")}</section>`;
@@ -157,7 +187,7 @@ async function load() {
       return `<span class="chip ${ago < 10 * 60e3 ? "on" : ""}" title="arl ${esc(m.version)}"><span class="dot"></span>${esc(m.name)} · ${dur(ago)} ago</span>`;
     }).join("");
     $("#tools").innerHTML = st.tools.length ? st.tools.map(tool).join("")
-      : `<p class="empty">No reports yet. Point machines at this hub (~/.config/agent-relay/hub) and run <code>arl sync</code>.</p>`;
+      : `<p class="empty">No reports yet. Point machines at this hub (~/.config/agent-relay/hub) and run <code>ameter sync</code>.</p>`;
     $("#foot").textContent = `Updated ${new Date().toLocaleTimeString()} · forecast assumes switching to the soonest-resetting account`;
   } catch (e) {
     $("#foot").textContent = "Hub unreachable: " + e.message;
@@ -172,6 +202,93 @@ async function theme() {
     if (c.mode === "light") document.documentElement.style.colorScheme = "light";
   } catch {}
 }
+
+const compact = new Intl.NumberFormat(undefined,{notation:"compact",maximumFractionDigits:2});
+const fmt = n=>compact.format(n);
+const total = e=>e.Input+e.Output;
+let activity=[], samples={}, interval=null;
+function choices(id,values,label){
+  const el=$(id), prev=el.value;
+  el.replaceChildren(new Option(label,""), ...Array.from(new Set(values)).sort().map(v=>new Option(v,v)));
+  if(values.includes(prev)) el.value=prev;
+}
+function inspect(start,end){
+  interval=start?[start,end]:null;
+  draw();
+}
+function stamp(t){return new Date(t*1000).toLocaleString(undefined,{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"})}
+function draw(){
+  const days=Number($("#period").value), machine=$("#device").value, provider=$("#provider").value;
+  const now=new Date(), midnight=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime()/1000;
+  const start=midnight-(days-1)*86400, step=days===1?3600:86400;
+  const bins=Array(days===1?24:days).fill(0);
+  const rows=activity.filter(e=>e.At>=start&&(!machine||machine===e.Machine)&&(!provider||provider===e.Tool));
+  for(const e of rows) bins[Math.floor((e.At-start)/step)]+=total(e);
+  const peak=Math.max(1,...bins);
+  $("#timeline").replaceChildren(...bins.map((n,i)=>{
+    const btn=document.createElement("button"), t=start+i*step;
+    btn.title=stamp(t)+" · "+n.toLocaleString()+" tokens";
+    btn.setAttribute("aria-label",btn.title);
+    btn.setAttribute("aria-pressed",String(interval?.[0]===t));
+    btn.innerHTML='<i style="height:'+Math.max(1,n/peak*100)+'%"></i>';
+    btn.onclick=()=>inspect(t,t+step);return btn;
+  }));
+  const filtered=rows.filter(e=>!interval||(e.At>=interval[0]&&e.At<interval[1]));
+  const sum=k=>filtered.reduce((v,e)=>v+e[k],0);
+  const tokens=sum("Input")+sum("Output");
+  $("#metrics").innerHTML=[["Tokens",fmt(tokens)],["Cache reads",fmt(sum("Cached"))],["Output",fmt(sum("Output"))],["Sessions",new Set(filtered.map(e=>e.Session)).size]].map(([k,v])=>'<div><span class="muted">'+k+'</span><strong>'+v+'</strong></div>').join("");
+  $("#range").textContent=interval?stamp(interval[0])+" – "+stamp(interval[1]):stamp(start)+" – Now · Select a bar to inspect";
+  const key=$("#dimension").value,groups=new Map();
+  for(const e of filtered){
+    const name=e[key]||"Unknown";
+    if(!groups.has(name))groups.set(name,{tokens:0,input:0,output:0,cached:0,written:0,reasoning:0,models:new Set(),machines:new Set()});
+    const g=groups.get(name);
+    g.tokens+=total(e);g.input+=e.Input;g.output+=e.Output;g.cached+=e.Cached;g.written+=e.Written;g.reasoning+=e.Reasoning;
+    g.models.add(e.Model||e.Tool);g.machines.add(e.Machine);
+  }
+  const open=new Set(Array.from($("#breakdown").querySelectorAll("details[open]"),d=>d.dataset.key));
+  $("#breakdown").innerHTML=[...groups].sort((a,b)=>b[1].tokens-a[1].tokens).map(([name,g])=>{
+    const pct=100*g.tokens/tokens;
+    return `<details data-key="${esc(name)}" ${open.has(name)?"open":""}><summary><span style="float:right">${fmt(g.tokens)} · ${pct.toFixed(1)}%</span>${esc(key==="Session"?name.slice(0,12):name)}<i class="share" style="width:${pct}%"></i></summary>
+      <p>${esc([...g.machines].join(", "))} · ${esc([...g.models].join(", "))}</p>
+      Input ${fmt(g.input)} · Cache read ${fmt(g.cached)} · Cache write ${fmt(g.written)} · Output ${fmt(g.output)} · Reasoning reported ${fmt(g.reasoning)}</details>`;
+  }).join("")||'<p class="muted">No recorded activity in this interval.</p>';
+  const drops=[], hits=new Set();
+  for(const [tool,series] of Object.entries(samples)){
+    if(provider&&provider!==tool)continue;
+    const previous=new Map();
+    for(const s of series||[])for(const [name,a] of Object.entries(s.a||{})){
+      for(const w of ["five_hour","seven_day"]){
+        const value=a.w?.[w];if(value==null)continue;
+        const id=name+"/"+w, last=previous.get(id);
+        previous.set(id,{at:s.ts,value,reset:a.r?.[w]});
+        if(s.ts<start)continue;
+        if(value>=1)hits.add(new Date(s.ts*1000).toDateString());
+        if(last&&last.reset===a.r?.[w]&&value>last.value) drops.push({at:s.ts,from:last.at,label:tool+" · "+name+" · "+(w==="five_hour"?"5h":"Week")+" · −"+((value-last.value)*100).toFixed(1)+" pp"});
+      }
+    }
+  }
+  $("#impact summary").textContent="Quota history · "+hits.size+" days observed at limit";
+  $("#drops").textContent="Account-wide readings. Select a drop to compare activity in overlapping hours. Token shares are not quota shares.";
+  for(const d of drops.sort((a,b)=>b.at-a.at)){
+    const btn=document.createElement("button");btn.textContent=stamp(d.at)+" · "+d.label;
+    btn.onclick=()=>{inspect(Math.floor(d.from/3600)*3600,(Math.floor(d.at/3600)+1)*3600);$("#meter").scrollIntoView()};
+    $("#drops").append(btn);
+  }
+}
+$("#clear").onclick=()=>inspect(null);
+for(const el of document.querySelectorAll("#meter select"))el.onchange=()=>{if(el.id==="period")interval=null;draw()};
+async function refreshMeter(){
+  try{
+    const get=async path=>{const r=await fetch(api(path));if(!r.ok)throw Error(r.status);return r.json()};
+    [activity,samples]=await Promise.all([get("activity"),get("windows")]);
+    choices("#device",activity.map(e=>e.Machine),"All machines");
+    choices("#provider",Object.keys(samples),"All providers");
+    draw();
+  }catch(e){$("#range").textContent="Activity unavailable · "+e.message}
+}
+refreshMeter();
+setInterval(refreshMeter,120000);
 
 theme();
 load();

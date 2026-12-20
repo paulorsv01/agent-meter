@@ -2,8 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Agent Relay</string>
-  <key>CFBundleDisplayName</key><string>Agent Relay</string>
+  <key>CFBundleName</key><string>Agent Meter</string>
+  <key>CFBundleDisplayName</key><string>Agent Meter</string>
   <key>CFBundleIdentifier</key><string>sh.paulorsv01.agent-relay.bar</string>
   <key>CFBundleExecutable</key><string>AgentRelayBar</string>
   <key>CFBundlePackageType</key><string>APPL</string>

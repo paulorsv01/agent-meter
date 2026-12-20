@@ -1,16 +1,24 @@
-# agent-relay
+# Agent Meter
 
-`arl` passes the baton between your Claude Code and Codex subscriptions.
+Agent Meter tracks Claude Code and Codex usage across your machines. Filter the
+dashboard by provider and device, group activity by project, model or session,
+and select a quota drop to inspect the overlapping hours. Requests still go
+directly to the provider. The hub never needs a provider login.
+
+```sh
+ameter stats                 # rolling 24-hour summary across devices
+ameter usage                 # account limits and forecast
+```
 
 Several Claude Code and Codex subscriptions on one machine, one active at a time.
 Switch accounts in place when one runs out, see every account's limits, and know
 when your quota runs dry.
 
 ```
-$ arl switch claude personal
+$ ameter switch claude personal
 claude: switched from 'work' to 'personal'
 
-$ arl usage
+$ ameter usage
 Claude  195% of 200% left · burn 0.1%/h · lasts until the reset (Tue 20:00, +22%)
   personal  max 5x  ACTIVE
     Session  ░░░░░░░░░░   5% used · resets in 3h 45m
@@ -27,7 +35,7 @@ use the work quota first and move to personal when it is gone, without logging
 out, without separate config directories, and without routing anything through
 a proxy.
 
-agent-relay does not wrap or proxy `claude` or `codex`. They keep reading their normal
+Agent Meter does not wrap or proxy `claude` or `codex`. They keep reading their normal
 login; it only changes which account that login is. Everything built on top of
 them (terminals, `claude -c`, editors, [T3 Code](https://t3.codes)) carries on
 with the new account from the next request.
@@ -50,38 +58,40 @@ uncached. Running sessions pick up the new login on their next request.
 
 ## Install
 
-Requires Go 1.26+.
+Build from a checkout with Go 1.26+. Add `~/.local/bin` to your PATH.
+The installer keeps `arl` as an alias. Existing state, Keychain names and
+configuration directories retain their original names.
 
 ```
-go install github.com/paulorsv01/agent-relay/cmd/arl@latest
+make install
 ```
 
 ## Usage
 
 ```
-arl add claude work          # register the login you are using now
-arl add claude personal      # sign in another account (opens the browser)
-arl switch claude personal   # make it active
-arl switch claude            # pick the account whose weekly limit resets soonest
-arl usage                    # limits, burn rate and forecast
-arl list                     # accounts, no network
-arl status                   # checks nothing reroutes the CLIs
+ameter add claude work          # register the login you are using now
+ameter add claude personal      # sign in another account (opens the browser)
+ameter switch claude personal   # make it active
+ameter switch claude            # pick the account whose weekly limit resets soonest
+ameter usage                    # limits, burn rate and forecast
+ameter list                     # accounts, no network
+ameter status                   # checks nothing reroutes the CLIs
 ```
 
 ### When an account runs out
 
 ```
-arl mode claude notify 95     # desktop notification at 95% naming the next account
-arl order claude personal     # accounts 'arl switch claude' and notifications may pick
-eval "$(arl completion zsh)"  # completions (zsh, bash, fish)
+ameter mode claude notify 95     # desktop notification at 95% naming the next account
+ameter order claude personal     # accounts 'ameter switch claude' and notifications may pick
+eval "$(ameter completion zsh)"  # completions (zsh, bash, fish)
 ```
 
 `mode auto` switches by itself instead; a switch moves every session on the
 machine to the new account.
 
-`arl history` shows how much of a weekly quota each account used per day.
+`ameter history` shows how much of a weekly quota each account used per day.
 
-`arl help <command>` documents every command; `arl man` prints a man page. Output follows
+`ameter help <command>` documents every command; `ameter man` prints a man page. Output follows
 [clig.dev](https://clig.dev): `--json` where it makes sense, `NO_COLOR`,
 errors on stderr, exit code 2 for usage errors.
 
@@ -102,24 +112,46 @@ readings fresh without extra requests.
 With several machines, run the hub on one of them:
 
 ```
-arl serve                          # 127.0.0.1:8318, see contrib/arl-hub.service
-tailscale serve --bg --https=443 --set-path=/arl 8318
+AGENT_METER_OWNER=you@example.com ameter serve  # run on loopback
+tailscale serve --bg --https=443 --set-path=/meter 8318
 ```
 
 and point the others at it:
 
 ```
-echo https://<machine>.<tailnet>.ts.net/arl > ~/.config/agent-relay/hub
-arl sync                           # see contrib/ for a launchd agent
+mkdir -p ~/.config/agent-relay
+echo https://machine.example.ts.net/meter > ~/.config/agent-relay/hub
+AGENT_METER_ACTIVITY=1 ameter sync
 ```
 
 Publish builds on the hub with `make publish`; other machines pick them up with
-`arl update` (or `arl sync --update` from their timer).
+`ameter update` (or `ameter sync --update` from their timer).
 
 Machines share usage readings, never logins or tokens. The same account signed
 in on several machines counts once, so every machine knows every account's
 usage, and the dashboard at `/` shows all accounts, where each one is active,
-and the forecast. The hub has no authentication; keep it on a private network.
+and the forecast. Set `AGENT_METER_OWNER` to your Tailscale login to require the
+identity header supplied by Tailscale Serve. Keep the backend on loopback
+and trust only local users. Without this setting the hub is unauthenticated.
+
+### Activity collection
+
+The supplied launchd agent and systemd user timer opt into activity collection.
+Set `AGENT_METER_ACTIVITY=1` for manual sync. The first pass reads the last
+30 days from Claude projects and Codex sessions. Later runs resume from local
+file offsets after successful uploads. Replaying a batch preserves event IDs.
+
+The hub stores timestamps, device names, project directory names, models,
+hashed session identifiers and token counts in SQLite. Account reports also
+include email addresses and plan names. Prompts, responses and absolute paths
+stay local. Use a SQLite backup for `activity.db` alongside the hub JSON and
+history files. The dashboard shows up to 30 days. Older database records are
+retained.
+
+Cache reads are part of input and reasoning is part of output. An observed
+limit is not proof that someone stopped working. Missing logs, delayed reports
+and concurrent sessions can limit attribution. The hub is for one owner
+with multiple devices.
 
 ### T3 Code
 
@@ -131,22 +163,26 @@ management key. T3 then shows every account's limits, not just the active one.
 
 `macos/` is a SwiftUI menu bar app (macOS 27+, Liquid Glass) that shows the
 same panel: pooled quota and outlook per tool, every account's session and
-weekly windows, a **Use** button per account (`arl switch`), and the dashboard
-link. It reads everything through the `arl` CLI.
+weekly windows, a **Use** button per account (`ameter switch`), and the dashboard
+link. It reads everything through the `ameter` CLI.
 
 ```
-macos/build.sh --open     # builds and installs ~/Applications/Agent Relay.app
+macos/build.sh --open     # builds and installs ~/Applications/Agent Meter.app
 ```
 
 ## Omarchy
 
-`arl omarchy` writes the Agents panel records for [Omarchy](https://omarchy.org)
+Copy `omarchy/p.agent-meter` into `~/.config/omarchy/plugins/` and add
+`p.agent-meter` to the bar. The widget shows active balances, reset times and
+a 24-hour token summary. Enable the sync timer for ongoing activity uploads.
+
+The optional legacy command `ameter omarchy` writes the Agents panel records for [Omarchy](https://omarchy.org)
 (one row per account and window, the active account and the outlook in the
 subtitle). Run it from `contrib/arl-omarchy.timer`.
 
 ## Terms of service
 
-agent-relay only moves your own logins between the places the official CLIs read them
+Agent Meter only moves your own logins between the places the official CLIs read them
 from; requests still come from the official clients. Check your providers'
 terms for how you use your subscriptions.
 

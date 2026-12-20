@@ -16,10 +16,11 @@ var commandSummaries = [][2]string{
 	{"history", "quota used per day"},
 	{"status", "check logins and routing"},
 	{"mode", "notify when the active account nears its limit"},
-	{"order", "accounts arl switch and notifications pick, in order"},
+	{"order", "accounts ameter switch and notifications pick, in order"},
+	{"stats", "token usage across machines in the last 24 hours"},
 	{"sync", "exchange usage readings with the hub"},
 	{"serve", "run the hub and dashboard"},
-	{"update", "update arl from the hub"},
+	{"update", "update ameter from the hub"},
 	{"completion", "shell completions"},
 	{"man", "print the man page"},
 	{"help", "show help"},
@@ -27,7 +28,7 @@ var commandSummaries = [][2]string{
 
 func shellArg(cmd string, pos []string) (string, error) {
 	if len(pos) != 1 {
-		return "", &usageError{fmt.Sprintf("usage: arl %s zsh|bash|fish", cmd)}
+		return "", &usageError{fmt.Sprintf("usage: ameter %s zsh|bash|fish", cmd)}
 	}
 	switch pos[0] {
 	case "zsh", "bash", "fish":
@@ -77,7 +78,7 @@ func completionScript(sh string) string {
 		for _, c := range commandSummaries {
 			fmt.Fprintf(&desc, "    '%s:%s'\n", c[0], strings.ReplaceAll(c[1], "'", `'\''`))
 		}
-		return `_arl() {
+		return `_ameter() {
   local -a cmds
   cmds=(
 ` + desc.String() + `  )
@@ -86,7 +87,7 @@ func completionScript(sh string) string {
   case $cmd in
     switch|remove|order)
       if (( CURRENT == 3 )); then compadd claude codex
-      else compadd -- ${(f)"$(command arl _accounts $words[3])"}; fi ;;
+      else compadd -- ${(f)"$(command ameter _accounts $words[3])"}; fi ;;
     mode)
       case $CURRENT in 3) compadd claude codex ;; 4) compadd manual notify auto ;; esac ;;
     add|list|usage|history)
@@ -97,10 +98,10 @@ func completionScript(sh string) string {
       (( CURRENT == 3 )) && _describe command cmds ;;
   esac
 }
-compdef _arl arl
+compdef _ameter ameter
 `
 	case "bash":
-		return `_arl() {
+		return `_ameter() {
   local cur=${COMP_WORDS[COMP_CWORD]} cmd=${COMP_WORDS[1]}
   if (( COMP_CWORD == 1 )); then
     COMPREPLY=($(compgen -W "` + strings.Join(names, " ") + `" -- "$cur")); return
@@ -108,7 +109,7 @@ compdef _arl arl
   case $cmd in
     switch|remove|order)
       if (( COMP_CWORD == 2 )); then COMPREPLY=($(compgen -W "claude codex" -- "$cur"))
-      else COMPREPLY=($(compgen -W "$(command arl _accounts "${COMP_WORDS[2]}")" -- "$cur")); fi ;;
+      else COMPREPLY=($(compgen -W "$(command ameter _accounts "${COMP_WORDS[2]}")" -- "$cur")); fi ;;
     mode)
       case $COMP_CWORD in
         2) COMPREPLY=($(compgen -W "claude codex" -- "$cur")) ;;
@@ -122,18 +123,18 @@ compdef _arl arl
       (( COMP_CWORD == 2 )) && COMPREPLY=($(compgen -W "` + strings.Join(names, " ") + `" -- "$cur")) ;;
   esac
 }
-complete -F _arl arl
+complete -F _ameter ameter
 `
 	}
 	var b strings.Builder
-	b.WriteString("complete -c arl -f\n")
+	b.WriteString("complete -c ameter -f\n")
 	for _, c := range commandSummaries {
-		fmt.Fprintf(&b, "complete -c arl -n __fish_use_subcommand -a %s -d '%s'\n", c[0], strings.ReplaceAll(c[1], "'", `\'`))
+		fmt.Fprintf(&b, "complete -c ameter -n __fish_use_subcommand -a %s -d '%s'\n", c[0], strings.ReplaceAll(c[1], "'", `\'`))
 	}
-	b.WriteString(`complete -c arl -n "__fish_seen_subcommand_from switch remove order add list usage history mode; and test (count (commandline -opc)) -eq 2" -a "claude codex"
-complete -c arl -n "__fish_seen_subcommand_from switch remove order; and test (count (commandline -opc)) -ge 3" -a "(command arl _accounts (commandline -opc)[3])"
-complete -c arl -n "__fish_seen_subcommand_from mode; and test (count (commandline -opc)) -eq 3" -a "manual notify auto"
-complete -c arl -n "__fish_seen_subcommand_from completion" -a "zsh bash fish"
+	b.WriteString(`complete -c ameter -n "__fish_seen_subcommand_from switch remove order add list usage history mode; and test (count (commandline -opc)) -eq 2" -a "claude codex"
+complete -c ameter -n "__fish_seen_subcommand_from switch remove order; and test (count (commandline -opc)) -ge 3" -a "(command ameter _accounts (commandline -opc)[3])"
+complete -c ameter -n "__fish_seen_subcommand_from mode; and test (count (commandline -opc)) -eq 3" -a "manual notify auto"
+complete -c ameter -n "__fish_seen_subcommand_from completion" -a "zsh bash fish"
 `)
 	return b.String()
 }
@@ -162,9 +163,9 @@ func (a *app) cmdMan(args []string) (int, error) {
 		return exitOK, nil
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, ".TH ARL 1 %q \"agent-relay %s\" \"User Commands\"\n", a.now().Format(time.DateOnly), version)
-	b.WriteString(".SH NAME\narl \\- switch Claude Code and Codex subscriptions in place\n")
-	b.WriteString(".SH SYNOPSIS\n.B arl\n.I command\n[args...]\n")
+	fmt.Fprintf(&b, ".TH AMETER 1 %q \"Agent Meter %s\" \"User Commands\"\n", a.now().Format(time.DateOnly), version)
+	b.WriteString(".SH NAME\nameter \\- switch Claude Code and Codex subscriptions in place\n")
+	b.WriteString(".SH SYNOPSIS\n.B ameter\n.I command\n[args...]\n")
 	b.WriteString(".SH DESCRIPTION\n.nf\n" + roffEscape(helpText[""]) + "\n.fi\n")
 	keys := make([]string, 0)
 	for _, c := range commandSummaries {

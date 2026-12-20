@@ -1,0 +1,6 @@
+{
+  "schemaVersion":1,"id":"p.agent-meter","name":"Agent Meter","version":"1.0.0","author":"Paulo",
+  "description":"Claude and Codex usage across accounts","kinds":["bar-widget"],
+  "entryPoints":{"barWidget":"BarWidget.qml"},
+  "barWidget":{"displayName":"Agent Meter","description":"Account balances and reset times","category":"AI","allowMultiple":false,"defaultSection":"right"}
+}

@@ -71,15 +71,16 @@ struct Account: Decodable, Identifiable {
 
 struct Limit: Decodable, Identifiable {
     let key: String
+    let label: String?
     let used: Double
     let resetsAt: Date?
     let windowSeconds: Double
 
     var id: String { key }
-    var title: String { key == "five_hour" ? "Session" : key == "seven_day" ? "Weekly" : key }
+    var title: String { key == "five_hour" ? "Session" : key == "seven_day" ? "Weekly" : (label ?? key) }
 
     enum CodingKeys: String, CodingKey {
-        case key, used
+        case key, used, label
         case resetsAt = "resets_at"
         case windowSeconds = "window_seconds"
     }

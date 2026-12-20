@@ -7,6 +7,12 @@ import ServiceManagement
 @MainActor
 @Observable
 final class Store {
+    struct Activity: Decodable {
+        let tokens: Int64
+        let sessions: Int
+        let machines: Int
+    }
+    private(set) var activity: Activity?
     private(set) var tools: [ToolUsage] = []
     private(set) var history: [String: HistoryDoc] = [:]
     private(set) var updatedAt: Date?
@@ -58,6 +64,11 @@ final class Store {
                    let docs = try? ArlDate.decoder.decode([HistoryDoc].self, from: raw) {
                     history = Dictionary(uniqueKeysWithValues: docs.map { ($0.tool, $0) })
                 }
+                if let raw = try? await Arl.run(["stats", "--json"]) {
+                    activity = try? JSONDecoder().decode(Activity.self, from: raw)
+                } else {
+                    activity = nil
+                }
             } catch {
                 self.error = error.localizedDescription
             }
@@ -101,6 +112,7 @@ enum Arl {
     static var executable: URL? {
         let home = FileManager.default.homeDirectoryForCurrentUser
         let candidates = [
+            home.appending(path: ".local/bin/ameter").path,
             home.appending(path: ".local/bin/arl").path,
             "/opt/homebrew/bin/arl",
             "/usr/local/bin/arl",
@@ -128,7 +140,7 @@ enum Arl {
             p.waitUntilExit()
             guard p.terminationStatus == 0 else {
                 let text = String(decoding: errData, as: UTF8.self)
-                    .replacingOccurrences(of: "arl: error: ", with: "")
+                    .replacingOccurrences(of: "ameter: error: ", with: "")
                     .trimmingCharacters(in: .whitespacesAndNewlines)
                 throw Failure(message: text.isEmpty ? "arl exited with \(p.terminationStatus)" : text)
             }

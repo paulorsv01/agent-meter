@@ -2,10 +2,12 @@ package main
 
 import (
 	"bytes"
+	"database/sql"
 	_ "embed"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -16,10 +18,10 @@ import (
 )
 
 // The hub is optional. Each machine reports its accounts and their latest usage readings
-// ('arl sync'); the hub merges them by account (the same account signed in on several
+// ('ameter sync'); the hub merges them by account (the same account signed in on several
 // machines is one account) and hands the freshest reading of every account back. So a
 // machine knows the usage of an account it has not used lately, and the dashboard
-// ('arl serve') shows everything in one place. No logins or tokens ever leave a machine.
+// ('ameter serve') shows everything in one place. No logins or tokens ever leave a machine.
 
 //go:embed web/index.html
 var dashboardHTML []byte
@@ -177,7 +179,7 @@ func (a *app) cmdSync(args []string) (int, error) {
 		return exitOK, nil
 	}
 	if len(pos) > 0 {
-		return 0, &usageError{fmt.Sprintf("'arl sync' takes no arguments (got '%s')", pos[0])}
+		return 0, &usageError{fmt.Sprintf("'ameter sync' takes no arguments (got '%s')", pos[0])}
 	}
 	if a.hubURL() == "" {
 		return 0, &runtimeError{"no hub configured", "put its URL in ~/.config/agent-relay/hub (or set ARL_HUB)"}
@@ -198,6 +200,11 @@ func (a *app) cmdSync(args []string) (int, error) {
 	if syncErr != nil {
 		return 0, &runtimeError{"sync failed: " + syncErr.Error(), ""}
 	}
+	if a.getenv("AGENT_METER_ACTIVITY") == "1" {
+		if err := a.syncActivity(); err != nil {
+			return 0, err
+		}
+	}
 	if o["--quiet"] == "" {
 		fmt.Fprintf(a.stdout, "synced with %s as '%s' (%d newer reading%s)\n", a.hubURL(), a.machine(), pulled, map[bool]string{true: "", false: "s"}[pulled == 1])
 	}
@@ -212,6 +219,7 @@ func (a *app) cmdSync(args []string) (int, error) {
 // ----------------------------------------------------------------------------- server
 
 type hubServer struct {
+	db       *sql.DB
 	a        *app
 	mu       sync.Mutex
 	path     string
@@ -229,14 +237,29 @@ func (a *app) cmdServe(args []string) (int, error) {
 		return exitOK, nil
 	}
 	if len(pos) > 0 {
-		return 0, &usageError{fmt.Sprintf("'arl serve' takes no arguments (got '%s')", pos[0])}
+		return 0, &usageError{fmt.Sprintf("'ameter serve' takes no arguments (got '%s')", pos[0])}
 	}
 	addr := orDefault(o["--addr"], "127.0.0.1:8318")
+	if a.getenv("AGENT_METER_OWNER") != "" {
+		host, _, err := net.SplitHostPort(addr)
+		if err != nil || !net.ParseIP(host).IsLoopback() {
+			return 0, &usageError{"Tailscale identity requires a loopback listener"}
+		}
+	}
 	h := &hubServer{a: a, path: filepath.Join(a.stateDir(), "hub.json"), Accounts: map[string]*hubAccount{}, Machines: map[string]*hubMachine{}}
 	if b, err := os.ReadFile(h.path); err == nil {
 		_ = json.Unmarshal(b, h)
 	}
 	mux := http.NewServeMux()
+	h.db, err = openMeter(a.stateDir())
+	if err != nil {
+		return 0, err
+	}
+	defer h.db.Close()
+	mux.HandleFunc("POST /api/activity", h.ingest)
+	mux.HandleFunc("GET /api/activity", h.activity)
+	mux.HandleFunc("GET /api/summary", h.summary)
+	mux.HandleFunc("GET /api/windows", h.windows)
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write(dashboardHTML)
@@ -249,8 +272,8 @@ func (a *app) cmdServe(args []string) (int, error) {
 	// Enough of CLIProxyAPI's management API for T3 Code's "Add hub" usage source.
 	mux.HandleFunc("GET /v0/management/auth-files", h.handleAuthFiles)
 	mux.HandleFunc("POST /v0/management/api-call", h.handleAPICall)
-	fmt.Fprintf(a.stderr, "arl hub listening on http://%s\n", addr)
-	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	fmt.Fprintf(a.stderr, "ameter hub listening on http://%s\n", addr)
+	srv := &http.Server{Addr: addr, Handler: restrictHub(mux, a.getenv("AGENT_METER_OWNER")), ReadHeaderTimeout: 10 * time.Second}
 	if err := srv.ListenAndServe(); err != nil {
 		return 0, &runtimeError{err.Error(), ""}
 	}

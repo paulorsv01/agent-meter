@@ -28,7 +28,7 @@ func (a *app) cmdStatus(args []string) (int, error) {
 		return exitOK, nil
 	}
 	if len(pos) > 0 {
-		return 0, &usageError{fmt.Sprintf("'arl status' takes no arguments (got '%s')", pos[0])}
+		return 0, &usageError{fmt.Sprintf("'ameter status' takes no arguments (got '%s')", pos[0])}
 	}
 	now := a.now()
 	s := a.outStyle(o["--no-color"] != "")
@@ -59,7 +59,7 @@ func (a *app) cmdStatus(args []string) (int, error) {
 			parts = append(parts, "active "+s.green(st.active.Name)+s.dim(" ("+describe(st.live)+")"))
 		case st.hasLive:
 			parts = append(parts, s.yellow("login not registered")+s.dim(" ("+describe(st.live)+")"))
-			checks = append(checks, check{false, fmt.Sprintf("the current %s login is not registered", t.name), fmt.Sprintf("arl add %s <name>", t.name)})
+			checks = append(checks, check{false, fmt.Sprintf("the current %s login is not registered", t.name), fmt.Sprintf("ameter add %s <name>", t.name)})
 		default:
 			parts = append(parts, s.dim("not logged in"))
 		}
@@ -81,7 +81,7 @@ func (a *app) cmdStatus(args []string) (int, error) {
 			}
 			if b, err := a.vaultSecret(t, m.Name); err != nil || len(b) == 0 {
 				checks = append(checks, check{false, fmt.Sprintf("%s account '%s' has no stored login", t.name, m.Name),
-					fmt.Sprintf("arl remove %s %s && arl add %s %s", t.name, m.Name, t.name, m.Name)})
+					fmt.Sprintf("ameter remove %s %s && ameter add %s %s", t.name, m.Name, t.name, m.Name)})
 			}
 		}
 		tj = append(tj, j)
@@ -139,7 +139,7 @@ func (a *app) routingChecks() []check {
 	}
 	for _, k := range []string{"CLAUDE_CONFIG_DIR", "CODEX_HOME"} {
 		if v := a.getenv(k); v != "" {
-			out = append(out, check{false, fmt.Sprintf("%s=%s: this shell does not use the login arl switches", k, v), "unset it"})
+			out = append(out, check{false, fmt.Sprintf("%s=%s: this shell does not use the login ameter switches", k, v), "unset it"})
 		}
 	}
 	if b, err := os.ReadFile(filepath.Join(a.home, ".claude", "settings.json")); err == nil {

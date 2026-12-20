@@ -1,9 +1,8 @@
-// Command arl keeps several Claude Code / Codex subscription logins on one
+// Command ameter keeps several Claude Code / Codex subscription logins on one
 // machine and switches the active one in place: the official CLIs (and apps
 // built on them, such as T3 Code) keep using their normal config directory,
 // and pick up the new account on their next request. No proxy is involved.
 //
-// It uses only the standard library so it stays small and starts fast.
 // Conventions: https://clig.dev/
 package main
 
@@ -18,7 +17,7 @@ import (
 	"time"
 )
 
-var version = "2.0.0"
+var version = "3.0.0"
 
 const (
 	exitOK    = 0
@@ -28,7 +27,7 @@ const (
 )
 
 var commands = []string{"switch", "add", "remove", "list", "usage", "history", "status", "mode", "order",
-	"sync", "serve", "update", "completion", "man", "help"}
+	"stats", "sync", "serve", "update", "completion", "man", "help"}
 
 // app bundles every side effect so commands can be tested.
 type app struct {
@@ -77,7 +76,7 @@ func sendNotification(title, body string) {
 		_ = exec.Command("osascript", "-e", "display notification "+q(body)+" with title "+q(title)).Run()
 		return
 	}
-	_ = exec.Command("notify-send", "-a", "agent-relay", title, body).Run()
+	_ = exec.Command("notify-send", "-a", "Agent Meter", title, body).Run()
 }
 
 func runSecurity(stdin string, args ...string) (string, error) {
@@ -115,7 +114,7 @@ func (a *app) run(args []string) int {
 	case "help":
 		code, err = a.cmdHelp(rest)
 	case "--version", "-V", "version":
-		fmt.Fprintln(a.stdout, "arl "+version)
+		fmt.Fprintln(a.stdout, "ameter "+version)
 	case "switch", "use":
 		code, err = a.cmdSwitch(rest)
 	case "add":
@@ -142,6 +141,8 @@ func (a *app) run(args []string) int {
 		code, err = a.cmdMan(rest)
 	case "_accounts":
 		code, err = a.cmdAccountsComplete(rest)
+	case "stats":
+		code, err = a.cmdStats(rest)
 	case "sync":
 		code, err = a.cmdSync(rest)
 	case "serve":
@@ -150,7 +151,7 @@ func (a *app) run(args []string) int {
 		code, err = a.cmdOmarchy(rest)
 	default:
 		if strings.HasPrefix(cmd, "-") {
-			a.errorf("run 'arl --help' for usage", "unknown option '%s'", cmd)
+			a.errorf("run 'ameter --help' for usage", "unknown option '%s'", cmd)
 			return exitUsage
 		}
 		return a.unknownCommand(cmd)
@@ -159,7 +160,7 @@ func (a *app) run(args []string) int {
 	var re *runtimeError
 	switch {
 	case errors.As(err, &ue):
-		a.errorf(fmt.Sprintf("run 'arl %s --help' for usage", cmd), "%s", ue.msg)
+		a.errorf(fmt.Sprintf("run 'ameter %s --help' for usage", cmd), "%s", ue.msg)
 		return exitUsage
 	case errors.As(err, &re):
 		a.errorf(re.hint, "%s", re.msg)
@@ -201,14 +202,14 @@ func (a *app) outStyle(noColor bool) style {
 func (a *app) errStyle() style { return style{colorAllowed(a.getenv, a.stderrTTY, false)} }
 
 func (a *app) errorf(hint, format string, args ...any) {
-	fmt.Fprintf(a.stderr, "%s %s\n", a.errStyle().red("arl: error:"), fmt.Sprintf(format, args...))
+	fmt.Fprintf(a.stderr, "%s %s\n", a.errStyle().red("ameter: error:"), fmt.Sprintf(format, args...))
 	if hint != "" {
 		fmt.Fprintf(a.stderr, "  %s\n", hint)
 	}
 }
 
 func (a *app) note(format string, args ...any) {
-	fmt.Fprintf(a.stderr, "%s %s\n", a.errStyle().yellow("arl:"), fmt.Sprintf(format, args...))
+	fmt.Fprintf(a.stderr, "%s %s\n", a.errStyle().yellow("ameter:"), fmt.Sprintf(format, args...))
 }
 
 // ----------------------------------------------------------------------------- help
@@ -230,7 +231,7 @@ func (a *app) unknownCommand(name string) int {
 	if s := suggest(name, commands); s != "" {
 		msg += fmt.Sprintf(" Did you mean '%s'?", s)
 	}
-	a.errorf("run 'arl --help' to see the commands", "%s", msg)
+	a.errorf("run 'ameter --help' to see the commands", "%s", msg)
 	return exitUsage
 }
 
@@ -308,7 +309,7 @@ func parseFlags(cmd string, args []string, specs []flagSpec) (map[string]string,
 			}
 		}
 		if spec == nil {
-			msg := fmt.Sprintf("unknown option '%s' for 'arl %s'", name, cmd)
+			msg := fmt.Sprintf("unknown option '%s' for 'ameter %s'", name, cmd)
 			if s := suggest(name, names); s != "" {
 				msg += fmt.Sprintf(". Did you mean '%s'?", s)
 			}

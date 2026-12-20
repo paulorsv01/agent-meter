@@ -341,7 +341,7 @@ func (a *app) cmdUpdate(args []string) (int, error) {
 		return exitOK, nil
 	}
 	if len(pos) > 0 {
-		return 0, &usageError{fmt.Sprintf("'arl update' takes no arguments (got '%s')", pos[0])}
+		return 0, &usageError{fmt.Sprintf("'ameter update' takes no arguments (got '%s')", pos[0])}
 	}
 	if o["--check"] != "" {
 		newer, err := a.updateAvailable()
@@ -349,7 +349,7 @@ func (a *app) cmdUpdate(args []string) (int, error) {
 			return 0, &runtimeError{err.Error(), ""}
 		}
 		if newer {
-			fmt.Fprintln(a.stdout, "an update is available: arl update")
+			fmt.Fprintln(a.stdout, "an update is available: ameter update")
 			return exitOK, nil
 		}
 		fmt.Fprintln(a.stdout, "up to date")
@@ -422,7 +422,7 @@ func (a *app) selfUpdate(quiet bool) (bool, error) {
 	switch resp.StatusCode {
 	case http.StatusNotModified:
 		if !quiet {
-			fmt.Fprintln(a.stdout, "arl is up to date")
+			fmt.Fprintln(a.stdout, "ameter is up to date")
 		}
 		return false, nil
 	case http.StatusOK:
@@ -439,6 +439,6 @@ func (a *app) selfUpdate(quiet bool) (bool, error) {
 	if err := writeFileAtomic(exe, body, 0o755); err != nil {
 		return false, &runtimeError{"could not replace " + exe + ": " + err.Error(), ""}
 	}
-	fmt.Fprintf(a.stdout, "arl updated (%s)\n", exe)
+	fmt.Fprintf(a.stdout, "ameter updated (%s)\n", exe)
 	return true, nil
 }

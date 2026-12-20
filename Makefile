@@ -6,13 +6,14 @@ PUBLISH := $(or $(XDG_DATA_HOME),$(HOME)/.local/share)/agent-relay/dist
 .PHONY: build test install dist publish
 
 build:
-	go build -trimpath -ldflags "$(LDFLAGS)" -o arl ./cmd/arl
+	go build -trimpath -ldflags "$(LDFLAGS)" -o ameter ./cmd/arl
 
 test:
 	go vet ./... && go test ./...
 
 install: build
-	install -m755 arl $(HOME)/.local/bin/arl
+	install -m755 ameter $(HOME)/.local/bin/ameter
+	ln -sf ameter $(HOME)/.local/bin/arl
 
 dist:
 	@mkdir -p dist
