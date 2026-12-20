@@ -111,7 +111,7 @@ struct ToolCard: View {
                     Text(active).font(.system(size: 11)).foregroundStyle(.secondary)
                 }
             }
-            if let f = tool.forecast, f.capacityPct > 0 {
+            if let f = tool.forecast, f.capacityPct > 0, tool.accounts.count == 1 {
                 HeroFigure(value: "\(Int((100 * f.leftFraction).rounded()))%", unit: "weekly balance · usage below")
                 CapsuleMeter(fraction: f.leftFraction, color: Palette.leftBar(f.leftFraction))
                 Outlook(forecast: f)
@@ -184,7 +184,7 @@ struct AccountRow: View {
     var body: some View {
         // Like the Wi-Fi menu: an inactive account is a row you click to switch to.
         Button {
-            if !account.active && store.switching == nil {
+            if tool.tool != "agy" && !account.active && store.switching == nil {
                 store.use(account.name, for: tool.tool)
             }
         } label: {
@@ -200,7 +200,7 @@ struct AccountRow: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.12), value: hovering)
-        .help(account.active ? "\(account.name) is the active \(tool.title) account" : "Switch \(tool.title) to \(account.name)")
+        .help(tool.tool == "agy" ? "Shared model quota" : account.active ? "\(account.name) is the active \(tool.title) account" : "Switch \(tool.title) to \(account.name)")
     }
 
     private var content: some View {
@@ -237,7 +237,7 @@ struct AccountRow: View {
                 .font(.system(size: 14))
         } else if switching {
             ProgressView().controlSize(.mini)
-        } else if hovering {
+        } else if hovering && tool.tool != "agy" {
             Label("Switch", systemImage: "arrow.left.arrow.right")
                 .font(.caption.weight(.medium))
                 .foregroundStyle(Theme.accent)

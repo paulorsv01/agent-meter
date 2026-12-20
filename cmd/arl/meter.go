@@ -27,6 +27,14 @@ func openMeter(dir string) (*sql.DB, error) {
 		db.Close()
 		return nil, err
 	}
+	var version int
+	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err == nil && version == 0 {
+		_, err = db.Exec("BEGIN; ALTER TABLE activity ADD COLUMN account TEXT NOT NULL DEFAULT ''; PRAGMA user_version=1; COMMIT;")
+	}
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
 	return db, nil
 }
 
@@ -42,7 +50,10 @@ func (h *hubServer) ingest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
-	stmt, err := tx.Prepare(`INSERT INTO activity VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET output=excluded.output WHERE excluded.output>activity.output`)
+	stmt, err := tx.Prepare(`INSERT INTO activity VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
+ output=max(activity.output,excluded.output),
+ account=coalesce(nullif(activity.account,''),excluded.account)
+ WHERE excluded.output>activity.output OR (activity.account='' AND excluded.account!='')`)
 	if err != nil {
 		http.Error(w, "prepare failed", 500)
 		return
@@ -53,7 +64,7 @@ func (h *hubServer) ingest(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "invalid event", 400)
 			return
 		}
-		if _, err = stmt.Exec(e.ID, b.Machine, e.Tool, e.Project, e.Model, e.Session, e.At, e.Input, e.Cached, e.Written, e.Output, e.Reasoning); err != nil {
+		if _, err = stmt.Exec(e.ID, b.Machine, e.Tool, e.Project, e.Model, e.Session, e.At, e.Input, e.Cached, e.Written, e.Output, e.Reasoning, e.Account); err != nil {
 			http.Error(w, "write failed", 500)
 			return
 		}
@@ -67,20 +78,20 @@ func (h *hubServer) ingest(w http.ResponseWriter, r *http.Request) {
 
 func (h *hubServer) activity(w http.ResponseWriter, r *http.Request) {
 	since := h.a.now().AddDate(0, 0, -30)
-	rows, err := h.db.QueryContext(r.Context(), `SELECT machine,tool,project,model,session,at/3600*3600,sum(input),sum(cached),sum(written),sum(output),sum(reasoning),count(*) FROM activity WHERE at>=? GROUP BY machine,tool,project,model,session,at/3600 ORDER BY at DESC`, since.Unix())
+	rows, err := h.db.QueryContext(r.Context(), `SELECT machine,tool,project,model,session,account,at/3600*3600,sum(input),sum(cached),sum(written),sum(output),sum(reasoning),count(*) FROM activity WHERE at>=? GROUP BY machine,tool,project,model,session,account,at/3600 ORDER BY at DESC`, since.Unix())
 	if err != nil {
 		http.Error(w, "read failed", 500)
 		return
 	}
 	defer rows.Close()
 	type row struct {
-		Machine, Tool, Project, Model, Session                  string
+		Machine, Tool, Project, Model, Session, Account         string
 		At, Input, Cached, Written, Output, Reasoning, Requests int64
 	}
 	out := []row{}
 	for rows.Next() {
 		var x row
-		if rows.Scan(&x.Machine, &x.Tool, &x.Project, &x.Model, &x.Session, &x.At, &x.Input, &x.Cached, &x.Written, &x.Output, &x.Reasoning, &x.Requests) != nil {
+		if rows.Scan(&x.Machine, &x.Tool, &x.Project, &x.Model, &x.Session, &x.Account, &x.At, &x.Input, &x.Cached, &x.Written, &x.Output, &x.Reasoning, &x.Requests) != nil {
 			http.Error(w, "scan failed", 500)
 			return
 		}
@@ -97,7 +108,7 @@ func (h *hubServer) windows(w http.ResponseWriter, r *http.Request) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	data := map[string][]sample{}
-	for _, t := range allTools {
+	for _, t := range reportingTools {
 		data[t.name] = readSamples(h.historyPath(t), h.a.now().AddDate(0, 0, -30))
 	}
 	writeJSON(w, data)

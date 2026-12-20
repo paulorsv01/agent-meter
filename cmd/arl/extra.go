@@ -215,6 +215,9 @@ func (h *hubServer) handleAuthFiles(w http.ResponseWriter, r *http.Request) {
 	files := []map[string]any{}
 	for _, k := range keys {
 		ha := h.Accounts[k]
+		if ha.Tool == "agy" {
+			continue
+		}
 		f := map[string]any{"id": ha.Tool + "-" + ha.Name, "auth_index": k, "provider": ha.Tool, "label": ha.Name}
 		if ha.Email != "" {
 			f["email"] = ha.Email

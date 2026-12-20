@@ -22,7 +22,7 @@ Commands:
   add <tool> <account>      Register the current login, or sign in a new account
   remove <tool> <account>   Forget an account and delete its stored login
   list [tool]               Show accounts and their last known usage
-  usage [tool]              Show limits, burn rate and forecast per tool
+  usage [claude|codex|agy]              Show limits, burn rate and forecast per tool
   history [tool]            Show how much quota each account used per day
   status                    Check logins and that nothing reroutes the CLIs
 
@@ -131,9 +131,12 @@ Examples:
 	"usage": `ameter usage - limits, burn rate and forecast
 
 Usage:
-  ameter usage [tool] [--json] [--burn 1h|3h|6h] [--refresh] [--emails] [--no-color]
+  ameter usage [claude|codex|agy] [--json] [--burn 1h|3h|6h] [--refresh] [--emails] [--no-color]
 
-For each tool: the pooled weekly quota left across accounts, the burn rate,
+Antigravity reports 5-hour and weekly balances per model group. Run
+'ameter usage agy --json' for structured readings, cached for five minutes.
+
+For Claude and Codex: the pooled weekly quota left across accounts, the burn rate,
 when the pool runs dry if you always use the soonest-resetting account, and
 the next reset. Then each account's session and weekly windows.
 

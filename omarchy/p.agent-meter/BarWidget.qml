@@ -34,7 +34,7 @@ BarWidget {
           for (const t of JSON.parse(text).tools || []) {
             for (const a of t.accounts || []) {
               const limits = (a.limits || []).filter(l => ["five_hour","seven_day"].includes(l.key) || l.label)
-              rows.push({name:t.tool + " · " + a.name, active:a.active, limits:limits})
+              rows.push({name:(t.tool === "agy" ? "AGY" : t.tool) + " · " + a.name, active:a.active, limits:limits})
             }
           }
           root.accounts = rows

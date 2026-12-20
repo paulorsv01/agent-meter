@@ -66,3 +66,30 @@ func TestPrivateHub(t *testing.T) {
 		t.Fatal(w.Code)
 	}
 }
+func TestSessionOwnerBoundaries(t *testing.T) {
+	var c cursor
+	row := []byte(`{"type":"assistant","sessionId":"s","timestamp":"2026-12-17T15:00:00Z","message":{"id":"m","usage":{"input_tokens":1}}}`)
+	for _, tc := range []struct{ owner, account string }{
+		{"", ""},
+		{`{"type":"session-owner","sessionId":"s","accountUuid":"a","organizationUuid":"work"}`, digest("a:work")},
+		{`{"type":"session-owner","sessionId":"s","accountUuid":"a","organizationUuid":"home"}`, digest("a:home")},
+		{`{"type":"session-owner","sessionId":"other","accountUuid":"a","organizationUuid":"home"}`, ""},
+	} {
+		c.parse("claude", []byte(tc.owner))
+		if e, ok := c.parse("claude", row); !ok || e.Account != tc.account {
+			t.Fatal(e)
+		}
+	}
+}
+
+func TestAgyQuota(t *testing.T) {
+	raw := []byte(`{"status":"SUCCESS","command":{"data":{"groups":[{"name":"Gemini","buckets":[{"window":"weekly","remaining_fraction":0.75,"reset_time":"2026-12-26T12:00:00Z"},{"window":"5h","remaining_fraction":0}]},{"name":"Other","buckets":[{"window":"weekly"}]}]}}}`)
+	groups, err := parseAgy(raw, time.Now())
+	if err != nil || len(groups) != 1 {
+		t.Fatal(groups, err)
+	}
+	l := groups[0].Reading.Limits
+	if len(l) != 2 || l[0].Key != "seven_day" || l[0].Used != .25 || l[0].ResetsAt == nil || l[1].Key != "five_hour" || l[1].Used != 1 || l[1].ResetsAt != nil {
+		t.Fatal(l)
+	}
+}

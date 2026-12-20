@@ -19,7 +19,7 @@ struct ToolUsage: Decodable, Identifiable {
     let accounts: [Account]
 
     var id: String { tool }
-    var title: String { tool == "claude" ? "Claude" : tool == "codex" ? "Codex" : tool.capitalized }
+    var title: String { tool == "claude" ? "Claude" : tool == "codex" ? "Codex" : tool == "agy" ? "Antigravity" : tool.capitalized }
     var symbol: String { tool == "claude" ? "sparkle" : "chevron.left.forwardslash.chevron.right" }
 }
 

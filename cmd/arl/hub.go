@@ -111,7 +111,7 @@ func (a *app) collect(tools []*tool, mode int) (map[*tool]*toolState, map[*tool]
 
 // syncHub reports every tool's accounts and stores newer readings from the hub.
 // Returns how many readings were pulled; does nothing without a hub.
-func (a *app) syncHub() (int, error) {
+func (a *app) syncHub(groups ...hubAccount) (int, error) {
 	base := a.hubURL()
 	if base == "" {
 		return 0, nil
@@ -133,6 +133,11 @@ func (a *app) syncHub() (int, error) {
 			local[t.name+":"+m.ID] = m
 			rep.Accounts = append(rep.Accounts, hubAccount{Tool: t.name, ID: m.ID, Name: m.Name, Email: m.Email, Plan: m.Plan, Reading: a.readCache(t, m.Name)})
 		}
+	}
+	for _, group := range groups {
+		group.Name = group.Name + " · " + rep.Machine
+		group.ID = digest(group.Name)
+		rep.Accounts = append(rep.Accounts, group)
 	}
 	body, _ := json.Marshal(rep)
 	req, err := http.NewRequest("POST", base+"/api/report", bytes.NewReader(body))
@@ -191,7 +196,8 @@ func (a *app) cmdSync(args []string) (int, error) {
 			a.usageViewsMode(st, refreshStale)
 		}
 	}
-	pulled, syncErr := a.syncHub()
+	groups, _ := a.agyUsage(false)
+	pulled, syncErr := a.syncHub(groups...)
 	views := map[*tool][]*accountView{}
 	for t, st := range states {
 		views[t] = a.usageViewsMode(st, cachedOnly)
@@ -298,7 +304,7 @@ func (h *hubServer) handleReport(w http.ResponseWriter, r *http.Request) {
 	h.Machines[rep.Machine] = &hubMachine{Name: rep.Machine, Version: rep.Version, SeenAt: now.UTC(), Active: rep.Active}
 	touched := map[string]bool{}
 	for _, in := range rep.Accounts {
-		if in.ID == "" || (in.Tool != "claude" && in.Tool != "codex") {
+		if in.ID == "" || (in.Tool != "claude" && in.Tool != "codex" && in.Tool != "agy") {
 			continue
 		}
 		key := in.Tool + ":" + in.ID
@@ -313,7 +319,7 @@ func (h *hubServer) handleReport(w http.ResponseWriter, r *http.Request) {
 			touched[in.Tool] = true
 		}
 	}
-	for _, t := range allTools {
+	for _, t := range reportingTools {
 		if touched[t.name] {
 			appendSample(h.historyPath(t), h.views(t, now), now)
 		}
@@ -373,12 +379,15 @@ func (h *hubServer) handleState(w http.ResponseWriter, r *http.Request) {
 		Accounts []acct   `json:"accounts"`
 	}
 	var tools []toolOut
-	for _, t := range allTools {
+	for _, t := range reportingTools {
 		views := h.views(t, now)
 		if len(views) == 0 {
 			continue
 		}
 		fc := computeForecast(views, readSamples(h.historyPath(t), now.Add(-3*time.Hour)), 3, now)
+		if t == agyTool {
+			fc = forecast{}
+		}
 		to := toolOut{Tool: t.name, Title: t.title, Forecast: fc, Outlook: fc.outlook(func(x time.Time) string { return x.UTC().Format(time.RFC3339) })}
 		for _, v := range views {
 			ac := acct{Name: v.meta.Name, Plan: v.meta.Plan, ActiveOn: []string{}, Limits: v.limits, AtLimit: !v.available(now), FreeAt: v.freeAt(now)}

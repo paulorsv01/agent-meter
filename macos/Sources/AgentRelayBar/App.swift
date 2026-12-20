@@ -26,7 +26,7 @@ struct AgentRelayBarApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            PanelView().environment(store)
+            ScrollView { PanelView().environment(store) }.frame(width: Theme.width, height: min(760, (NSScreen.main?.visibleFrame.height ?? 820) - 60))
         } label: {
             MenuBarLabel().environment(store)
         }

@@ -16,21 +16,21 @@ import (
 
 // Only this allowlist leaves the device. Never serialize a transcript or absolute path.
 type activity struct {
-	ID, Tool, Project, Model, Session             string
+	ID, Tool, Project, Model, Session, Account    string
 	At, Input, Cached, Written, Output, Reasoning int64
 }
 type cursor struct {
-	Offset                  int64
-	Session, Project, Model string
+	Offset                                       int64
+	Session, Project, Model, OwnerSession, Owner string
 }
 
 func digest(s string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(s))) }
 
 func (c *cursor) parse(tool string, line []byte) (activity, bool) {
 	var d struct {
-		Timestamp                       time.Time
-		Type, Cwd, SessionID, RequestID string
-		Message                         struct {
+		Timestamp                                           time.Time
+		Type, Cwd, SessionID, AccountUUID, OrganizationUUID string
+		Message                                             struct {
 			ID, Model string
 			Usage     struct {
 				Input   int64 `json:"input_tokens"`
@@ -56,7 +56,15 @@ func (c *cursor) parse(tool string, line []byte) (activity, bool) {
 		}
 	}
 	var e activity
-	if json.Unmarshal(line, &d) != nil || d.Timestamp.IsZero() {
+	if json.Unmarshal(line, &d) != nil {
+		return e, false
+	}
+	if tool == "claude" && d.Type == "session-owner" {
+		c.OwnerSession = d.SessionID
+		c.Owner = digest(d.AccountUUID + ":" + d.OrganizationUUID)
+		return e, false
+	}
+	if d.Timestamp.IsZero() {
 		return e, false
 	}
 	var key string
@@ -84,6 +92,9 @@ func (c *cursor) parse(tool string, line []byte) (activity, bool) {
 			key = fmt.Sprint(p.Info.Total.Tokens)
 		}
 	} else if d.Type == "assistant" && d.Message.ID != "" {
+		if d.SessionID == c.OwnerSession {
+			e.Account = c.Owner
+		}
 		c.Session = d.SessionID
 		c.Project = filepath.Base(d.Cwd)
 		c.Model = d.Message.Model
@@ -165,6 +176,12 @@ func (a *app) syncActivity() error {
 		}
 	}
 	since := a.now().AddDate(0, 0, -30)
+	names := map[string]string{}
+	for _, m := range a.accounts(claudeTool) {
+		if m.ID != "" {
+			names[digest(m.ID)] = m.Name
+		}
+	}
 	var events []activity
 	flush := func() error {
 		if len(events) == 0 {
@@ -177,6 +194,7 @@ func (a *app) syncActivity() error {
 		return nil
 	}
 	emit := func(e activity) error {
+		e.Account = names[e.Account]
 		events = append(events, e)
 		if len(events) >= 1000 {
 			return flush()
@@ -206,6 +224,9 @@ func (a *app) syncActivity() error {
 				return nil
 			}
 			k := digest(file)
+			if tool == "claude" {
+				k = digest("owner-v1:" + file)
+			}
 			c := positions[k]
 			if c.Offset == info.Size() {
 				return nil

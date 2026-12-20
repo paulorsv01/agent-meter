@@ -68,6 +68,44 @@ button:hover,select:hover,button:focus-visible {border-color:var(--accent)}
 #drops {max-height:310px;overflow:auto}
 #drops button {display:block;text-align:left;margin:6px 0}
 @container(max-width:560px){#metrics {grid-template-columns:repeat(2,1fr)} select {flex:1 1 40%} #timeline{gap:2px}}
+
+:root {--bg:#101216;--panel:#191c22;--line:#323741;--fg:#f3f4f6;--dim:#a5adba;--accent:#76cebd;--green:#8cd9b2}
+main {max-width:1120px;padding-top:32px}
+header {justify-content:space-between}
+h1 {color:var(--fg);font-size:24px;letter-spacing:-.04em;font-weight:600}
+#balances,#tools {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:12px;margin:12px 0 26px}
+#balances button {text-align:left;padding:16px;border-radius:14px;display:grid;gap:10px}
+#balances .agy {align-content:space-between;gap:10px}
+#balances .agy strong {font-size:15px}
+#balances .agy .track {margin-top:5px}
+#balances .agy .short i {background:var(--accent)}
+#agyCharts {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px}
+#agyCharts article {padding:14px 0}
+#agyCharts svg {display:block;width:100%;height:84px;margin:6px 0}
+#agyCharts .caption {margin-top:10px}
+#agyCharts small {color:var(--dim)}
+#balances .agy .caption {font-size:13px}
+#balances .agy b {font-size:13px;color:var(--tone)}
+#balances strong {font-size:26px;letter-spacing:-.04em;font-weight:600}
+#balances button[aria-pressed=true]{border-color:var(--accent)}
+#balances i {display:block;height:5px;background:var(--tone);border-radius:4px}
+#balances .track {background:var(--line);border-radius:4px}
+.muted,.chip {font-size:13px}
+#timeline {gap:5px}
+#timeline button i {border-radius:5px 5px 0 0}
+#ticks {display:flex;justify-content:space-between;color:var(--dim);margin:0 0 12px}
+#breakdown {padding-right:8px}
+#breakdown .share {background:var(--accent);opacity:.8}
+#metrics>div {min-width:0}
+#metrics strong {font-size:clamp(21px,3cqw,30px)}
+#metrics span {white-space:nowrap}
+#tools .tool {border-radius:14px;margin:0}
+#tools .acct {padding-top:8px}
+#tools .name {text-transform:capitalize}
+#meter nav {margin:12px 0}
+#meter {padding:18px 0;border-top:1px solid var(--line)}
+#activityNote {color:var(--yellow)}
+@media(max-width:560px){main{padding:16px 12px}#balances{grid-template-columns:repeat(2,minmax(0,1fr))}#balances button{padding:10px;gap:6px}#balances .caption{gap:3px}select{min-height:44px}}
 </style>
 </head>
 <body>
@@ -76,18 +114,20 @@ button:hover,select:hover,button:focus-visible {border-color:var(--accent)}
     <h1>Agent Meter</h1>
     <div class="machines" id="machines"></div>
   </header>
-<div id="meter">
+<div class="caption"><b>Available quota</b><span class="muted">Select a balance to filter activity</span></div>
+<div id="balances"></div>
+<div id="meter"><div class="caption"><b>Activity</b><span id="activityNote"></span></div>
 <nav><select id="period" aria-label="Period"><option value="1">Today</option><option value="7">7 days</option><option selected value="14">14 days</option><option value="30">30 days</option></select>
 <select id="device" aria-label="Machine"></select><select id="provider" aria-label="Provider"></select>
-<select id="dimension" aria-label="Group by"><option>Project</option><option>Model</option><option>Machine</option><option>Session</option></select></nav>
-<div id="metrics"></div>
-<div class="caption"><b>Token activity</b><button id="clear">All intervals</button></div>
-<div id="timeline"></div>
+<select id="owner" aria-label="Claude account"></select><select id="dimension" aria-label="Group by"><option>Project</option><option>Model</option><option>Machine</option><option>Session</option><option>Account</option></select></nav>
+<div id="agyCharts"></div><div id="metrics"></div>
+<div class="caption"><b id="chartTitle">Token activity</b><button id="clear">All intervals</button></div>
+<div id="timeline"></div><div id="ticks"></div>
 <div class="caption muted" id="range"></div>
 <div id="breakdown"></div>
 <details id="impact"><summary>Quota history</summary><div id="drops"></div></details>
 </div>
-  <div id="tools"><p class="empty">Loading…</p></div>
+  <b>Limits and resets · used</b><div id="tools"><p class="empty">Loading…</p></div>
   <footer id="foot"></footer>
 </main>
 <script>
@@ -127,7 +167,7 @@ function outlook(fc) {
 function windowRow(label, l) {
   const cls = level(l.used);
   const reset = l.resets_at ? `resets in ${dur(new Date(l.resets_at) - new Date())} · ${when(l.resets_at)}` : "not started";
-  return `<div class="win"><span class="label">${label}</span>
+  return `<div class="win"><span class="label">${esc(label)}</span>
     <div class="meter"><i style="width:${(l.used * 100).toFixed(1)}%;background:${colorOf(cls)}"></i></div>
     <span class="pct ${cls}">${Math.round(l.used * 100)}%</span>
     <span class="reset muted">${reset}</span></div>`;
@@ -164,7 +204,44 @@ function account(a, toolName) {
     <span class="muted">${esc(a.plan)}</span>${active}${limit}<span class="muted">${age}</span></div>${rows}${days(toolName, a.name)}</div>`;
 }
 
+let quotaTools=[],agyGroup="";
+function balances(){
+  const buttons=[];
+  for(const t of quotaTools)for(const a of t.accounts){
+    const week=a.limits.find(l=>l.key==="seven_day"), short=a.limits.find(l=>l.key==="five_hour");
+    const btn=document.createElement("button");
+    const tag=t.tool==="agy"?"AGY":t.title;
+    const account=t.tool==="claude"?a.name:"";
+    const selected=$("#provider").value===t.tool&&$("#owner").value===account&&(t.tool!=="agy"||agyGroup===a.name);
+    btn.setAttribute("aria-pressed",String(selected));
+    const left=week?Math.round((1-week.used)*100):null;
+    btn.style.setProperty("--tone",t.tool==="agy"?"#a794ef":t.tool==="claude"?"#f09a68":"var(--accent)");
+    btn.innerHTML=`<b>${esc(tag)} · ${esc(a.name)}</b><div class="caption"><strong>${left==null?"—":left+"%"}</strong><span class="muted">Weekly left</span></div>
+    <div class="track"><i style="width:${left||0}%"></i></div><div class="caption muted"><span>${short?"5h · "+Math.round((1-short.used)*100)+"% left":"No 5h window"}</span><span>${week?.resets_at?esc(when(week.resets_at)):""}</span></div>`;
+    if(t.tool==="agy"){
+      btn.className="agy";
+      const bar=(title,limit,cls)=>{
+        const pct=limit?Math.round(100*(1-limit.used)):null;
+        return `<div class="${cls}"><div class="caption"><span>${title}</span><strong>${pct===null?"—":pct+"%"}</strong></div>
+          <div class="track"><i style="width:${pct||0}%"></i></div></div>`;
+      };
+      btn.innerHTML=`<b>AGY · ${esc(a.name.replace(/ models/i,""))}</b>
+        ${bar("Weekly left",week,"weekly")}${bar("5h left",short,"short")}`;
+    }
+    btn.onclick=()=>{
+      agyGroup=!selected&&t.tool==="agy"?a.name:"";
+      $("#provider").value=selected?"":t.tool;
+      $("#owner").value=selected?"":account;
+      $("#device").value=!selected&&t.tool==="agy"?a.reading_from:"";
+      inspect(null);
+      if(agyGroup)$("#meter").scrollIntoView();
+    };
+    buttons.push(btn);
+  }
+  $("#balances").replaceChildren(...buttons);
+}
 function tool(t) {
+  if(t.tool==="agy"||t.tool==="claude")return t.accounts.map(a=>`<section class="tool"><h2>${esc(t.title)}</h2>${account(a,t.tool)}</section>`).join("");
   const fc = t.forecast;
   const left = fc.capacity_pct ? fc.pool_remaining_pct / fc.capacity_pct : 1;
   const cls = left < 0.1 ? "bad" : left < 0.25 ? "warn" : "ok";
@@ -178,8 +255,10 @@ function tool(t) {
 async function load() {
   try {
     const st = await (await fetch(api("state"), { cache: "no-store" })).json();
+    quotaTools=st.tools;balances();
+    if($("#provider").value==="agy")draw();
     const tz = -new Date().getTimezoneOffset();
-    await Promise.all(st.tools.map(async (t) => {
+    await Promise.all(st.tools.filter(t=>t.tool!=="agy").map(async (t) => {
       try { history[t.tool] = await (await fetch(api(`history?tool=${t.tool}&days=7&tz=${tz}`), { cache: "no-store" })).json(); } catch {}
     }));
     $("#machines").innerHTML = st.machines.map((m) => {
@@ -217,13 +296,56 @@ function inspect(start,end){
   draw();
 }
 function stamp(t){return new Date(t*1000).toLocaleString(undefined,{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"})}
+function quotaChart(series,key,title,color){
+  const points=series.filter(s=>Number.isFinite(s.w[key]));
+  if(!points.length)return `<p>${title} · No readings yet</p>`;
+  const first=points[0], last=points.at(-1);
+  const remaining=s=>Math.round((1-s.w[key])*1000)/10+"%";
+  const x=s=>2+296*(s.ts-first.ts)/Math.max(1,last.ts-first.ts);
+  const y=s=>3+74*s.w[key];
+  const path=points.map((s,i)=>i?`H${x(s)}V${y(s)}`:`M2 ${y(s)}`).join("");
+  return `<div class="caption"><span>${title}</span><b>${remaining(last)} left</b></div>
+    <svg viewBox="0 0 300 80" preserveAspectRatio="none" role="img" aria-label="${title} · ${remaining(last)} left">
+      <path d="M0 3H300 M0 40H300 M0 77H300" stroke="var(--line)"/>
+      <path d="${path}" fill="none" stroke="${color}" stroke-width="2.5"/>
+      <circle cx="${x(last)}" cy="${y(last)}" r="2.5" fill="${color}"/>
+    </svg>
+    <div class="caption muted"><small>${stamp(first.ts)}</small><small>${points.length===1?"First reading":stamp(last.ts)}</small></div>`;
+}
+function drawQuotaHistory(start,machine){
+  const groups=new Map();
+  for(const s of samples.agy||[]){
+    if(s.ts<start)continue;
+    for(const [name,a] of Object.entries(s.a||{})){
+      if((agyGroup&&name!==agyGroup)||(machine&&!name.endsWith(" · "+machine)))continue;
+      if(!groups.has(name))groups.set(name,[]);
+      groups.get(name).push({ts:s.ts,w:a.w||{}});
+    }
+  }
+  for(const a of quotaTools.find(t=>t.tool==="agy")?.accounts||[]){
+    if((agyGroup&&a.name!==agyGroup)||(machine&&machine!==a.reading_from))continue;
+    const ts=Date.parse(a.fetched_at)/1000;
+    const series=groups.get(a.name)||[];
+    if(!Number.isFinite(ts)||ts<start||ts<=series.at(-1)?.ts)continue;
+    series.push({ts,w:Object.fromEntries(a.limits.map(l=>[l.key,l.used]))});
+    groups.set(a.name,series);
+  }
+  $("#agyCharts").innerHTML=[...groups].map(([name,series])=>`<article><b>${esc(name)}</b>
+    ${quotaChart(series,"seven_day","Weekly","#a794ef")}
+    ${quotaChart(series,"five_hour","5 hours","var(--accent)")}</article>`).join("")||"<p>No quota readings for this period.</p>";
+}
 function draw(){
   const days=Number($("#period").value), machine=$("#device").value, provider=$("#provider").value;
+  const owner=$("#owner").value;
+  balances();
+  $("#activityNote").textContent=provider==="agy"?"Antigravity reports quotas only.":owner==="Unassigned"?"These records have no matching Claude session owner.":"";
   const now=new Date(), midnight=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime()/1000;
   const start=midnight-(days-1)*86400, step=days===1?3600:86400;
   const bins=Array(days===1?24:days).fill(0);
-  const rows=activity.filter(e=>e.At>=start&&(!machine||machine===e.Machine)&&(!provider||provider===e.Tool));
+  const rows=activity.filter(e=>e.At>=start&&(!owner||(e.Tool==="claude"&&(e.Account||"Unassigned")===owner))&&(!machine||machine===e.Machine)&&(!provider||provider===e.Tool));
   for(const e of rows) bins[Math.floor((e.At-start)/step)]+=total(e);
+  const label=t=>new Date(t*1000).toLocaleString(undefined,days===1?{hour:"2-digit",minute:"2-digit"}:{day:"numeric",month:"short"});
+  $("#ticks").innerHTML=[0,Math.floor(bins.length/2),bins.length-1].map(i=>"<span>"+esc(label(start+i*step))+"</span>").join("");
   const peak=Math.max(1,...bins);
   $("#timeline").replaceChildren(...bins.map((n,i)=>{
     const btn=document.createElement("button"), t=start+i*step;
@@ -233,14 +355,23 @@ function draw(){
     btn.innerHTML='<i style="height:'+Math.max(1,n/peak*100)+'%"></i>';
     btn.onclick=()=>inspect(t,t+step);return btn;
   }));
+  for(const id of ["chartTitle","metrics","timeline","ticks","range","breakdown","clear"])$("#"+id).style.display=provider==="agy"?"none":"";
+  if(provider==="agy")drawQuotaHistory(start,machine);
+  else $("#agyCharts").replaceChildren();
+  $("#owner").hidden=$("#dimension").hidden=provider==="agy";
   const filtered=rows.filter(e=>!interval||(e.At>=interval[0]&&e.At<interval[1]));
+  if(provider!=="agy"){
+    const unknown=rows.filter(e=>e.Tool==="claude"&&!e.Account).length;
+    if(owner&&owner!=="Unassigned")$("#activityNote").textContent="Verified sessions only · Unassigned activity excluded";
+    else if(unknown)$("#activityNote").textContent="Some Claude activity has no recorded account.";
+  }
   const sum=k=>filtered.reduce((v,e)=>v+e[k],0);
   const tokens=sum("Input")+sum("Output");
-  $("#metrics").innerHTML=[["Tokens",fmt(tokens)],["Cache reads",fmt(sum("Cached"))],["Output",fmt(sum("Output"))],["Sessions",new Set(filtered.map(e=>e.Session)).size]].map(([k,v])=>'<div><span class="muted">'+k+'</span><strong>'+v+'</strong></div>').join("");
+  $("#metrics").innerHTML=[["Tokens",fmt(tokens)],["Sessions",new Set(filtered.map(e=>e.Session)).size],["Requests",fmt(sum("Requests"))],["Cache hit rate",sum("Input")?(100*sum("Cached")/sum("Input")).toFixed(1)+"%":"—"],["Uncached input",fmt(sum("Input")-sum("Cached"))],["Cache reads",fmt(sum("Cached"))],["Output",fmt(sum("Output"))],["Reasoning",filtered.some(e=>e.Tool==="codex")?fmt(sum("Reasoning")):"—"]].map(([k,v])=>'<div><span class="muted">'+k+'</span><strong>'+v+'</strong></div>').join("");
   $("#range").textContent=interval?stamp(interval[0])+" – "+stamp(interval[1]):stamp(start)+" – Now · Select a bar to inspect";
   const key=$("#dimension").value,groups=new Map();
   for(const e of filtered){
-    const name=e[key]||"Unknown";
+    const name=key==="Account"?e.Tool+" · "+(e.Account||"Unassigned"):e[key]||"Unknown";
     if(!groups.has(name))groups.set(name,{tokens:0,input:0,output:0,cached:0,written:0,reasoning:0,models:new Set(),machines:new Set()});
     const g=groups.get(name);
     g.tokens+=total(e);g.input+=e.Input;g.output+=e.Output;g.cached+=e.Cached;g.written+=e.Written;g.reasoning+=e.Reasoning;
@@ -258,31 +389,35 @@ function draw(){
     if(provider&&provider!==tool)continue;
     const previous=new Map();
     for(const s of series||[])for(const [name,a] of Object.entries(s.a||{})){
+      if(owner&&name!==owner)continue;
+      if(agyGroup&&tool==="agy"&&name!==agyGroup)continue;
+      if(tool==="agy"&&machine&&!name.endsWith(" · "+machine))continue;
       for(const w of ["five_hour","seven_day"]){
         const value=a.w?.[w];if(value==null)continue;
         const id=name+"/"+w, last=previous.get(id);
         previous.set(id,{at:s.ts,value,reset:a.r?.[w]});
         if(s.ts<start)continue;
         if(value>=1)hits.add(new Date(s.ts*1000).toDateString());
-        if(last&&last.reset===a.r?.[w]&&value>last.value) drops.push({at:s.ts,from:last.at,label:tool+" · "+name+" · "+(w==="five_hour"?"5h":"Week")+" · −"+((value-last.value)*100).toFixed(1)+" pp"});
+        if(last&&last.reset===a.r?.[w]&&value>last.value) drops.push({tool,at:s.ts,from:last.at,label:tool+" · "+name+" · "+(w==="five_hour"?"5h":"Week")+" · −"+((value-last.value)*100).toFixed(1)+" pp"});
       }
     }
   }
   $("#impact summary").textContent="Quota history · "+hits.size+" days observed at limit";
-  $("#drops").textContent="Account-wide readings. Select a drop to compare activity in overlapping hours. Token shares are not quota shares.";
+  $("#drops").textContent=provider==="agy"?"Quota drops by model group. Token counts are unavailable.":"Account-wide readings. Select a drop to compare activity in overlapping hours. Token shares are not quota shares.";
   for(const d of drops.sort((a,b)=>b.at-a.at)){
-    const btn=document.createElement("button");btn.textContent=stamp(d.at)+" · "+d.label;
-    btn.onclick=()=>{inspect(Math.floor(d.from/3600)*3600,(Math.floor(d.at/3600)+1)*3600);$("#meter").scrollIntoView()};
+    const btn=document.createElement(d.tool==="agy"?"p":"button");btn.textContent=stamp(d.at)+" · "+d.label;
+    if(d.tool!=="agy")btn.onclick=()=>{inspect(Math.floor(d.from/3600)*3600,(Math.floor(d.at/3600)+1)*3600);$("#meter").scrollIntoView()};
     $("#drops").append(btn);
   }
 }
 $("#clear").onclick=()=>inspect(null);
-for(const el of document.querySelectorAll("#meter select"))el.onchange=()=>{if(el.id==="period")interval=null;draw()};
+for(const el of document.querySelectorAll("#meter select"))el.onchange=()=>{if(el.id!=="period")agyGroup="";if(el.id==="owner"&&el.value)$("#provider").value="claude";if(el.id==="provider")$("#owner").value="";interval=null;draw()};
 async function refreshMeter(){
   try{
     const get=async path=>{const r=await fetch(api(path));if(!r.ok)throw Error(r.status);return r.json()};
     [activity,samples]=await Promise.all([get("activity"),get("windows")]);
-    choices("#device",activity.map(e=>e.Machine),"All machines");
+    choices("#owner",[...Object.values(samples.claude||[]).flatMap(s=>Object.keys(s.a||{})),...activity.filter(e=>e.Tool==="claude").map(e=>e.Account||"Unassigned")],"All Claude accounts");
+    choices("#device",[...activity.map(e=>e.Machine),...quotaTools.flatMap(t=>t.accounts.map(a=>a.reading_from).filter(Boolean))],"All machines");
     choices("#provider",Object.keys(samples),"All providers");
     draw();
   }catch(e){$("#range").textContent="Activity unavailable · "+e.message}

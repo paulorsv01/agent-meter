@@ -90,7 +90,9 @@ func completionScript(sh string) string {
       else compadd -- ${(f)"$(command ameter _accounts $words[3])"}; fi ;;
     mode)
       case $CURRENT in 3) compadd claude codex ;; 4) compadd manual notify auto ;; esac ;;
-    add|list|usage|history)
+    usage)
+      (( CURRENT == 3 )) && compadd claude codex agy ;;
+    add|list|history)
       (( CURRENT == 3 )) && compadd claude codex ;;
     completion)
       (( CURRENT == 3 )) && compadd zsh bash fish ;;
@@ -115,7 +117,9 @@ compdef _ameter ameter
         2) COMPREPLY=($(compgen -W "claude codex" -- "$cur")) ;;
         3) COMPREPLY=($(compgen -W "manual notify auto" -- "$cur")) ;;
       esac ;;
-    add|list|usage|history)
+    usage)
+      (( COMP_CWORD == 2 )) && COMPREPLY=($(compgen -W "claude codex agy" -- "$cur")) ;;
+    add|list|history)
       (( COMP_CWORD == 2 )) && COMPREPLY=($(compgen -W "claude codex" -- "$cur")) ;;
     completion)
       (( COMP_CWORD == 2 )) && COMPREPLY=($(compgen -W "zsh bash fish" -- "$cur")) ;;
@@ -131,7 +135,8 @@ complete -F _ameter ameter
 	for _, c := range commandSummaries {
 		fmt.Fprintf(&b, "complete -c ameter -n __fish_use_subcommand -a %s -d '%s'\n", c[0], strings.ReplaceAll(c[1], "'", `\'`))
 	}
-	b.WriteString(`complete -c ameter -n "__fish_seen_subcommand_from switch remove order add list usage history mode; and test (count (commandline -opc)) -eq 2" -a "claude codex"
+	b.WriteString(`complete -c ameter -n "__fish_seen_subcommand_from switch remove order add list history mode; and test (count (commandline -opc)) -eq 2" -a "claude codex"
+complete -c ameter -n "__fish_seen_subcommand_from usage; and test (count (commandline -opc)) -eq 2" -a "claude codex agy"
 complete -c ameter -n "__fish_seen_subcommand_from switch remove order; and test (count (commandline -opc)) -ge 3" -a "(command ameter _accounts (commandline -opc)[3])"
 complete -c ameter -n "__fish_seen_subcommand_from mode; and test (count (commandline -opc)) -eq 3" -a "manual notify auto"
 complete -c ameter -n "__fish_seen_subcommand_from completion" -a "zsh bash fish"

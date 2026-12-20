@@ -6,6 +6,7 @@ and select a quota drop to inspect the overlapping hours. Requests still go
 directly to the provider. The hub never needs a provider login.
 
 ```sh
+ameter usage agy             # Antigravity quota groups and resets
 ameter stats                 # rolling 24-hour summary across devices
 ameter usage                 # account limits and forecast
 ```
@@ -133,6 +134,17 @@ usage, and the dashboard at `/` shows all accounts, where each one is active,
 and the forecast. Set `AGENT_METER_OWNER` to your Tailscale login to require the
 identity header supplied by Tailscale Serve. Keep the backend on loopback
 and trust only local users. Without this setting the hub is unauthenticated.
+
+### Account and model filters
+
+Select a balance to inspect its activity. Claude events use the most recent
+matching session-owner record and the local account registry. Earlier events
+without a matching identity stay unassigned, even on a single-account device.
+
+Antigravity quotas come from `agy usage --json` and are cached for five minutes.
+Use `ameter usage agy --refresh` for a fresh reading. The CLI reports shared
+model limits without a stable account ID or historical token counts. Each
+machine therefore has its own quota readings, excluded from token totals.
 
 ### Activity collection
 

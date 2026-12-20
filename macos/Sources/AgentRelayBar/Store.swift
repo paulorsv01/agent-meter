@@ -29,11 +29,14 @@ final class Store {
         }
     }
 
-    /// The Claude pool left, for the menu bar label.
+    /// The menu follows the active account, even when other plans are available.
     var menuBarPercent: Int? {
-        guard let f = tools.first(where: { $0.tool == "claude" })?.forecast ?? tools.first?.forecast,
-              f.capacityPct > 0 else { return nil }
-        return Int((f.leftFraction * 100).rounded())
+        for tool in tools {
+            if let week = tool.accounts.first(where: { $0.active })?.limit("seven_day") {
+                return Int(((1 - week.used) * 100).rounded())
+            }
+        }
+        return nil
     }
 
     /// True when an active account is close to a limit.

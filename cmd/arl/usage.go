@@ -539,9 +539,18 @@ func (a *app) cmdUsage(args []string) (int, error) {
 		fmt.Fprint(a.stdout, helpText["usage"])
 		return exitOK, nil
 	}
-	tools, err := toolsFrom(pos)
-	if err != nil {
-		return 0, err
+	onlyAgy := len(pos) == 1 && strings.EqualFold(pos[0], "agy")
+	var tools []*tool
+	if !onlyAgy {
+		tools, err = toolsFrom(pos)
+		if err != nil {
+			if len(pos) == 1 {
+				if g := suggest(strings.ToLower(pos[0]), []string{"claude", "codex", "agy"}); g != "" {
+					return 0, &usageError{fmt.Sprintf("unknown tool '%s'. Did you mean '%s'?", pos[0], g)}
+				}
+			}
+			return 0, &usageError{"expected one of claude, codex or agy"}
+		}
 	}
 	burn := 3
 	if o["--burn"] != "" {
@@ -571,7 +580,11 @@ func (a *app) cmdUsage(args []string) (int, error) {
 		Forecast *forecast  `json:"forecast,omitempty"`
 		Accounts []jsonAcct `json:"accounts"`
 	}
-	states, allViews, err := a.collect(tools, mode)
+	var states map[*tool]*toolState
+	var allViews map[*tool][]*accountView
+	if !onlyAgy {
+		states, allViews, err = a.collect(tools, mode)
+	}
 	if err != nil {
 		return 0, err
 	}
@@ -613,12 +626,37 @@ func (a *app) cmdUsage(args []string) (int, error) {
 		}
 		doc = append(doc, jt)
 	}
+	if onlyAgy || len(pos) == 0 {
+		groups, agyErr := a.agyUsage(mode == refreshNow)
+		if onlyAgy && agyErr != nil {
+			return 0, agyErr
+		}
+		if agyErr == nil {
+			jt := jsonTool{Tool: "agy"}
+			lines = append(lines, "Antigravity")
+			for _, g := range groups {
+				rec := g.Reading
+				jt.Accounts = append(jt.Accounts, jsonAcct{Name: g.Name, Limits: rec.Limits, Source: rec.Source, FetchedAt: &rec.FetchedAt})
+				lines = append(lines, "  "+g.Name)
+				for _, l := range rec.Limits {
+					reset := ""
+					if l.ResetsAt != nil {
+						reset = " · resets " + l.ResetsAt.Local().Format("Mon 15:04")
+					}
+					lines = append(lines, fmt.Sprintf("    %s  %.1f%% left%s", map[string]string{"seven_day": "Weekly", "five_hour": "5h"}[l.Key], (1-l.Used)*100, reset))
+				}
+			}
+			doc = append(doc, jt)
+		}
+	}
 	if o["--json"] != "" {
 		b, _ := json.MarshalIndent(map[string]any{"arl": version, "generated_at": now.UTC(), "burn_window_hours": burn, "tools": doc}, "", "  ")
 		fmt.Fprintln(a.stdout, string(b))
 		return exitOK, nil
 	}
-	lines = append(lines, "", s.dim(fmt.Sprintf("burn window %dh %s forecast assumes soonest-reset switching", burn, dot)))
+	if !onlyAgy {
+		lines = append(lines, "", s.dim(fmt.Sprintf("burn window %dh %s forecast assumes soonest-reset switching", burn, dot)))
+	}
 	fmt.Fprintln(a.stdout, strings.Join(lines, "\n"))
 	return exitOK, nil
 }
